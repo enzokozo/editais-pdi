@@ -1,12 +1,6 @@
-import importlib.util
-from pathlib import Path
-
+from editais import gold as cg
 from editais.evidence import check_evidence, index_lines
 from editais.schema import FIELDS
-
-spec = importlib.util.spec_from_file_location("check_gold", Path(__file__).parents[1] / "scripts" / "check_gold.py")
-cg = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cg)
 
 DOC = index_lines([
     (1, "3.1. Recursos no valor global de até R$ 2.000.000,00 (dois milhões de reais)."),

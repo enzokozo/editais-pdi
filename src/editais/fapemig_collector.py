@@ -1,18 +1,17 @@
-#!/usr/bin/env python3
-"""Etapa 1 - coleta de metadados das chamadas da FAPEMIG.
+"""Coleta dos metadados das chamadas da FAPEMIG.
 
-Usa o endpoint JSON que o proprio portal consome (https://fapemig.br/api/calls),
-identificado no DevTools. NAO e uma API documentada: pode mudar sem aviso.
+Usa o endpoint JSON que o próprio portal consome (https://fapemig.br/api/calls), achado
+pelo DevTools do navegador. Não é uma API documentada, então pode mudar sem aviso (D1).
 
-Esta etapa NAO baixa PDFs. Ela:
-  1. salva o JSON bruto de cada pagina (nunca sobrescreve; nome com timestamp);
-  2. gera duas tabelas planas (editais e anexos) em CSV, tambem com timestamp;
-  3. imprime um diagnostico da populacao (o que sao, de fato, os "193 resultados").
+Este passo não baixa PDFs. Ele:
+  1. salva o JSON bruto de cada página (nunca sobrescreve; o nome leva data e hora);
+  2. gera duas tabelas em CSV, uma de editais e outra de anexos;
+  3. imprime um diagnóstico do que veio do portal.
 
 Uso:
-  python -m editais.fapemig_collector                      # coleta tudo (sem filtro de status)
-  python -m editais.fapemig_collector --status encerrada   # so um status
-  python -m editais.fapemig_collector --offline data/raw   # reprocessa JSON ja salvo, sem rede
+  python -m editais.fapemig_collector                      # coleta tudo, sem filtro de status
+  python -m editais.fapemig_collector --status encerrada   # só um status
+  python -m editais.fapemig_collector --offline data/raw   # reprocessa os JSON já salvos, sem rede
 """
 import argparse
 import csv
@@ -29,14 +28,14 @@ from urllib.parse import urlparse
 from editais.config import PROJECT_ROOT, REQUEST_DELAY_SECONDS, USER_AGENT
 
 API_URL = "https://fapemig.br/api/calls"
-MAX_PAGES = 50      # trava de seguranca
+MAX_PAGES = 50      # trava de segurança
 NA = "NAO_DISPONIVEL"
 
 TEXT_FIELDS = [
     "descricao_chamada", "quem_pode_participar", "o_que_pode_ser_financiado",
     "requisitos_submissao", "criterios_avaliacao",
 ]
-# Heuristica de TRIAGEM (nao de classificacao final): anexos que parecem ser so resultados.
+# Heurística só para triagem (não é classificação final): anexos que parecem ser só de resultado
 RESULT_RE = re.compile(r"aprovad|resultado|homologa|recomendad|julgamento", re.I)
 
 
@@ -77,9 +76,9 @@ def load_raw(paths) -> tuple:
     return list(by_id.values()), reported_total
 
 
-# ----------------------------------------------------------------------------- normalizacao
+# ----------------------------------------------------------------------------- normalização
 def is_placeholder(text) -> bool:
-    """Vazio ou so pontuacao (ex.: '.....'), que o portal usa como preenchimento."""
+    """Vazio ou só pontuação (ex.: '.....'), que o portal usa para preencher campo em branco."""
     return not re.search(r"\w", text or "")
 
 
@@ -109,13 +108,13 @@ def edital_row(rec, collected_at):
         "Instituicao": "FAPEMIG",
         "Numero_edital": rec.get("numero") or NA,
         "Titulo": rec.get("titulo"),
-        "Ano": year_from(rec) or NA,           # derivado de numero/titulo (nao vem da API)
+        "Ano": year_from(rec) or NA,           # tirado do número ou do título (a API não traz)
         "Status": rec.get("status_chamada"),
-        "Data_publicacao": NA,                 # API devolve data_publicacao nula nos casos vistos
+        "Data_publicacao": NA,                 # a API devolveu data_publicacao nula em todos os casos vistos
         "Inicio_submissao": rec.get("data_inicio_submissao") or NA,
         "Prazo_submissao": rec.get("data_fim_submissao") or NA,
         "Valor_portal": rec.get("valor") or NA,
-        "URL_oficial": NA,                     # padrao de URL da pagina publica ainda nao verificado
+        "URL_oficial": NA,                     # o padrão da URL pública ainda não foi conferido
         "N_anexos": len(anexos),
         "N_anexos_pdf": sum(1 for a in anexos if file_ext(a.get("url_anexo")) == "pdf"),
         "Heuristica_so_resultados": only_results(anexos),
@@ -142,7 +141,7 @@ def anexo_rows(rec):
             "extensao_url": file_ext(a.get("url_anexo")),
             "tipo_arquivo_portal": a.get("tipo_arquivo") or NA,
             "tamanho_kb_portal": a.get("tamanho_kb"),
-            "data_upload_portal": a.get("data_publicacao") or NA,  # data de upload, NAO de publicacao do edital
+            "data_upload_portal": a.get("data_publicacao") or NA,  # data de upload, não de publicação do edital
             "url_anexo": a.get("url_anexo"),
         }
 
@@ -150,13 +149,13 @@ def anexo_rows(rec):
 def write_csv(path: Path, rows: list):
     if not rows:
         return
-    with open(path, "w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig: Excel abre acentos certo
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig: o Excel abre os acentos certo
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
 
 
-# ----------------------------------------------------------------------------- diagnostico
+# ----------------------------------------------------------------------------- diagnóstico
 def diagnose(records, editais, anexos, reported_total):
     n = len(records)
     print("\n=== DIAGNOSTICO DA POPULACAO ===")

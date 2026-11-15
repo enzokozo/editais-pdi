@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "editais"
 version = "0.1.0"
-description = "LLM-based multi-agent pipeline for capturing and screening R&D funding calls from Brazilian agencies. FAPEMIG is the first supported source."
+description = "Sistema multiagente baseado em LLM para captação e triagem de editais de PD&I (estudo de caso: FAPEMIG)."
 requires-python = ">=3.11,<3.14"
 
 [tool.setuptools.packages.find]

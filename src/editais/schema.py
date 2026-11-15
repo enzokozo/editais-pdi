@@ -1,4 +1,4 @@
-"""Data contracts shared by the agents: the 18 fields and the per-field record (decision D26)."""
+"""Contratos de dados compartilhados pelos agentes: os 18 campos e o registro de cada campo (D26)."""
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
@@ -8,9 +8,9 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 class Status(StrEnum):
     EXTRAIDO = "extraido"
-    NAO_INFORMADO = "nao_informado"   # the call is silent about it: not an error (D12)
-    INCERTO = "incerto"               # something was found but could not be confirmed
-    FALHA = "falha"                   # the pipeline failed for this field
+    NAO_INFORMADO = "nao_informado"   # o edital não fala do assunto: não é erro (D12)
+    INCERTO = "incerto"               # achou algo, mas não deu para confirmar
+    FALHA = "falha"                   # o sistema falhou neste campo
 
 
 class Method(StrEnum):
@@ -25,10 +25,10 @@ Kind = Literal["date", "datetime", "months", "days", "money", "percent_or_money"
 
 @dataclass(frozen=True)
 class FieldSpec:
-    # P1-P3 are lists: calls with several entries or phases have one date per entry (D40).
+    # P1-P3 são listas: editais com várias entradas ou fases têm uma data por entrada (D40)
     id: str
     name: str
-    group: str          # P, L, T, I, E: one LLM call per group
+    group: str          # P, L, T, I, E: uma chamada ao LLM por grupo
     kind: Kind
     multivalued: bool = False
 
@@ -64,11 +64,11 @@ class Evidence(BaseModel):
 class FieldRecord(BaseModel):
     field_id: str
     status: Status
-    value: str | list[str] | None = None     # literal, as written in the call (D37)
-    normalized: str | None = None            # filled by code (ISO date, number), never by the LLM
+    value: str | list[str] | None = None     # literal, como está escrito no edital (D37)
+    normalized: str | None = None            # preenchido pelo código (data ISO, número), nunca pelo LLM
     evidence: list[Evidence] = []
     method: Method | None = None
-    note: str | None = None                  # reason for incerto / falha
+    note: str | None = None                  # motivo do incerto ou da falha
 
     @field_validator("field_id")
     @classmethod
@@ -92,7 +92,7 @@ class FieldRecord(BaseModel):
 
 class EditalExtraction(BaseModel):
     edital_id: str
-    source: str                 # portal, e.g. "fapemig" (D32)
+    source: str                 # portal de origem, ex.: "fapemig" (D32)
     document_id: str
     document_hash: str
     fields: list[FieldRecord]

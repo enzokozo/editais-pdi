@@ -1,7 +1,7 @@
-"""Structured calls to the local LLM through Ollama's chat API.
+"""Chamadas estruturadas ao LLM local, pela API de chat do Ollama.
 
-Ollama receives a JSON Schema in `format` and constrains generation to it;
-Pydantic then validates the answer again on our side (decisions D21, D22).
+O Ollama recebe um JSON Schema no parâmetro `format` e só gera respostas nesse formato;
+depois o Pydantic valida a resposta de novo do nosso lado (D21, D22).
 """
 from dataclasses import dataclass
 
@@ -14,27 +14,28 @@ NS_PER_S = 1e9
 
 
 class LLMError(Exception):
-    """The model answered, but not with valid data for the requested schema."""
+    """O modelo respondeu, mas não com dados válidos para o schema pedido."""
 
 
 class OllamaUnavailable(Exception):
-    """The Ollama server is not running or not reachable."""
+    """O servidor do Ollama não está rodando ou não responde."""
 
 
 @dataclass
 class LLMResult:
-    data: BaseModel          # validated answer
-    raw: str                 # exact text returned by the model
+    data: BaseModel          # resposta já validada
+    raw: str                 # texto exato devolvido pelo modelo
     prompt_tokens: int
     output_tokens: int
     seconds: float
-    near_ctx_limit: bool     # True if the prompt may have been truncated
+    near_ctx_limit: bool     # True se o prompt pode ter sido cortado
 
 
 def inline_refs(schema: dict) -> dict:
-    """Replace every {"$ref": "#/$defs/X"} by the definition itself and drop "$defs".
-    Nested Pydantic models produce $ref; a flat schema is the safest input for Ollama's
-    grammar-constrained decoding."""
+    """Troca cada {"$ref": "#/$defs/X"} pela própria definição e remove o "$defs".
+
+    Modelos Pydantic aninhados geram $ref; um schema "achatado" é a entrada mais
+    segura para a geração restrita por gramática do Ollama."""
     defs = schema.get("$defs", {})
 
     def resolve(node):
@@ -65,10 +66,10 @@ def build_payload(prompt: str, schema: type[BaseModel], model: str,
 
 def ask_json(prompt: str, schema: type[BaseModel], *, model: str = DEFAULT_MODEL,
              system: str | None = None, num_ctx: int = NUM_CTX, timeout: float = 180) -> LLMResult:
-    """Send one prompt and return the answer validated against `schema`.
+    """Envia um prompt e devolve a resposta validada contra o `schema`.
 
-    Raises LLMError if the answer is not valid JSON for the schema, and
-    OllamaUnavailable if the Ollama server cannot be reached.
+    Levanta LLMError se a resposta não for um JSON válido para o schema, e
+    OllamaUnavailable se o servidor do Ollama não responder.
     """
     payload = build_payload(prompt, schema, model, system, num_ctx)
     try:

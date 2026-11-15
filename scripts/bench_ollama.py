@@ -1,9 +1,9 @@
-"""Measure load time, speed and repeatability of a local Ollama model.
+"""Mede o tempo de carga, a velocidade e a repetibilidade de um modelo local no Ollama (D34).
 
-Usage:
+Uso:
   python scripts/bench_ollama.py --model qwen3.5:2b
   python scripts/bench_ollama.py --model qwen3.5:2b --runs 5 --num-ctx 4096
-  python scripts/bench_ollama.py --model qwen3.5:2b --filler 50   # long prompt; check the printed token count
+  python scripts/bench_ollama.py --model qwen3.5:2b --filler 50   # prompt longo; confira o número de tokens impresso
 """
 import argparse
 import json
@@ -23,7 +23,7 @@ PROMPT = (
 )
 
 
-# Neutral filler that mimics the size of real retrieved passages (no text from the test set).
+# Texto neutro com o tamanho dos trechos reais (nada vem do conjunto de teste)
 FILLER = (
     "O proponente devera observar as disposicoes gerais desta chamada, os anexos que a integram "
     "e as normas da instituicao de fomento aplicaveis a concessao de apoio financeiro a projetos.\n"
@@ -31,13 +31,13 @@ FILLER = (
 
 
 def build_prompt(filler: int, run: int = 0) -> str:
-    # A different first line per run defeats Ollama's prompt cache, so every run
-    # really reads the whole prompt (as each real extraction call will).
+    # Uma primeira linha diferente a cada rodada evita o cache de prompt do Ollama,
+    # então toda rodada lê o prompt inteiro, como numa extração de verdade
     return f"Execucao {run}.\n" + FILLER * filler + "\n" + PROMPT
 
 
 def summarize(resp: dict) -> dict:
-    """Convert Ollama's nanosecond counters into seconds and tokens per second."""
+    """Converte os contadores do Ollama (em nanossegundos) para segundos e tokens por segundo."""
     eval_s = resp.get("eval_duration", 0) / NS_PER_S
     prompt_s = resp.get("prompt_eval_duration", 0) / NS_PER_S
     return {
@@ -56,7 +56,7 @@ def generate(model: str, num_ctx: int, prompt: str) -> dict:
         "model": model,
         "prompt": prompt,
         "stream": False,
-        "think": False,  # reasoning mode off (decision D22)
+        "think": False,  # raciocínio desligado (D22)
         "options": {"temperature": 0, "seed": 42, "num_ctx": num_ctx},
     }
     r = requests.post(f"{OLLAMA_URL}/api/generate", json=payload, timeout=300)
@@ -65,7 +65,7 @@ def generate(model: str, num_ctx: int, prompt: str) -> dict:
 
 
 def loaded_models() -> list:
-    """What `ollama ps` shows: size in memory and how much of it is in VRAM."""
+    """O que o `ollama ps` mostra: tamanho em memória e quanto disso está na VRAM."""
     r = requests.get(f"{OLLAMA_URL}/api/ps", timeout=10)
     r.raise_for_status()
     return [
@@ -93,8 +93,8 @@ def main():
               f"prompt {s['prompt_tokens']} tok @ {s['prompt_tok_per_s']} tok/s | "
               f"output {s['output_tok_per_s']} tok/s | answer: {s['answer'][:70]}")
 
-    # Speed runs use different prompts, so their answers may differ. Repeatability is
-    # checked separately: the exact prompt of run 1, sent again.
+    # As rodadas de velocidade usam prompts diferentes, então as respostas podem mudar.
+    # A repetibilidade é medida à parte: o prompt da rodada 1 é enviado de novo
     again = summarize(generate(args.model, args.num_ctx, build_prompt(args.filler, 0)))
     repeatable = again["answer"] == runs[0]["answer"]
 

@@ -1,18 +1,18 @@
-#!/usr/bin/env python3
-"""Normalizacao do texto extraido dos PDFs (usada pelo comparador e, depois, pelo analisador).
+"""Normalização do texto extraído dos PDFs (D4).
 
-Problemas reais observados nos PDFs da FAPEMIG (ex.: FAPEMIG-116, anexo 828):
-  1. Ligaduras de fonte mal mapeadas na extracao: "desƟnados" (destinados), "cerƟﬁcação"
-     (certificação), "cienơﬁco" (científico), "İsicas" (físicas), "hƩps" (https).
-     Sem corrigir, buscas por palavra-chave ("objetivo", "elegibilidade") FALHAM nesses documentos.
-  2. Rodape do SEI repetido em cada pagina: data/hora + "SEI/GOVMG - <n> - ..." + URL.
-     Polui deteccao de secoes e comparacoes, mas a data/hora e util para ordenar versoes.
-  3. Espacos de largura zero e espacos nao separaveis.
+Problemas que apareceram de verdade nos PDFs da FAPEMIG (ex.: FAPEMIG-116, anexo 828):
+  1. Ligaduras de fonte mal extraídas: "desƟnados" (destinados), "cerƟﬁcação" (certificação),
+     "cienơﬁco" (científico), "İsicas" (físicas), "hƩps" (https). Sem corrigir, uma busca
+     por "objetivo" ou "elegibilidade" não acha nada nesses documentos.
+  2. Rodapé do SEI repetido em toda página: data e hora + "SEI/GOVMG - <n> - ..." + URL.
+     Atrapalha a detecção de seções e a comparação de versões, mas a data serve para
+     ordenar as versões.
+  3. Espaços de largura zero e espaços não separáveis.
 
-Os JSON extraidos NAO sao alterados; a normalizacao e aplicada em memoria.
+Os JSON extraídos não são alterados: a normalização é feita em memória.
 
-Mapeamento de glifos: inferido de ~15 exemplos (todos consistentes), NAO exaustivo.
-Use a auditoria para descobrir outros:   python -m editais.textnorm audit [--raw]
+O mapa de glifos foi montado a partir de uns 15 exemplos (todos consistentes) e pode não
+estar completo. Para procurar outros casos:  python -m editais.textnorm audit [--raw]
 """
 import json
 import re
@@ -24,7 +24,7 @@ from pathlib import Path
 from editais.config import PROJECT_ROOT
 
 GLYPH_MAP = {
-    "\ufb01": "fi", "\ufb02": "fl", "\ufb00": "ff", "\ufb03": "ffi", "\ufb04": "ffl",  # ligaduras padrao
+    "\ufb01": "fi", "\ufb02": "fl", "\ufb00": "ff", "\ufb03": "ffi", "\ufb04": "ffl",  # ligaduras comuns
     "\u019f": "ti",   # Ɵ  (desƟnados -> destinados)
     "\u01a1": "t\u00ed",  # ơ  (ơtulo -> titulo; cienơﬁco -> cientifico)
     "\u0130": "f\u00ed",  # İ  (İsicas -> fisicas)
@@ -47,7 +47,7 @@ def fix_glyphs(text: str) -> str:
         rep = GLYPH_MAP[m.group()]
         i = m.start()
         around = [c for c in (text[i - 1] if i else "", text[m.end()] if m.end() < len(text) else "") if c.isalpha()]
-        if around and all(c.isupper() for c in around):  # OBJEƟVO -> OBJETIVO
+        if around and all(c.isupper() for c in around):  # em caixa alta: OBJEƟVO -> OBJETIVO
             rep = rep.upper()
         return rep
 
@@ -55,10 +55,10 @@ def fix_glyphs(text: str) -> str:
 
 
 def clean_lines(pages):
-    """pages: [{'page': n, 'text': str}] -> ([(page, linha)], info_sei).
+    """Recebe [{'page': n, 'text': str}] e devolve ([(página, linha)], info_sei).
 
-    Remove linhas vazias, numeros de pagina soltos e o rodape do SEI.
-    info_sei: {'datas': [...], 'numeros': [...]} lidos do rodape (None se nao houver)."""
+    Tira linhas vazias, números de página soltos e o rodapé do SEI.
+    info_sei traz {'datas': [...], 'numeros': [...]} lidos do rodapé (None se não houver)."""
     flat = []
     for p in pages:
         for raw in (p.get("text") or "").splitlines():
@@ -84,14 +84,14 @@ def clean_lines(pages):
 
 
 def load_doc(json_path):
-    jp = Path(str(json_path).replace("\\", "/"))  # manifestos gerados no Windows usam '\'
+    jp = Path(str(json_path).replace("\\", "/"))  # os manifestos gerados no Windows usam '\'
     doc = json.loads(jp.read_text(encoding="utf-8"))
     lines, info = clean_lines(doc["pages"])
     return doc, lines, info
 
 
 def tokens(lines):
-    """Fluxo de palavras (ignora quebras de linha) com a pagina de cada uma."""
+    """Sequência de palavras (sem as quebras de linha), com a página de cada uma."""
     toks, pgs = [], []
     for page, line in lines:
         for w in line.split():

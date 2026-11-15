@@ -1,37 +1,43 @@
-"""Check a gold-standard TSV before committing it (format, literal quotes, normalized values).
+"""Leitura e conferência dos gabaritos (arquivos TSV em gold/).
 
-It reads only the annotation and the extracted text of each call; no extraction mode runs,
-so it can be used on the blind test set. It prints line numbers and reasons, not content.
+Aqui ficam as duas coisas que mexem diretamente com o gabarito:
+  - read_gold: lê o TSV para a avaliação (evaluation.py);
+  - check_rows: confere o TSV antes do commit, sem rodar nenhum modo de extração.
 
-Usage:
-  python scripts/check_gold.py gold/gabarito_teste_v0.tsv
-  python scripts/check_gold.py gold/gabarito_campos_v0.tsv
+A conferência só olha a anotação e o texto já extraído de cada edital, então pode ser usada
+no conjunto de teste sem quebrar o "às cegas". Ela mostra o número da linha e o motivo,
+sem imprimir o conteúdo do gabarito. As regras de anotação estão em docs/guia_anotacao.md.
+
+Uso:
+  python -m editais.gold gold/gabarito_teste_v0.tsv
 """
 import argparse
 import csv
 import re
 import sys
 from collections import Counter, defaultdict
+from pathlib import Path
 
 from editais.schema import FIELDS
 
 STATUSES = {"extraido", "nao_informado"}
-SEP = " | "
-MAX_EVIDENCE = 400
+SEP = "|"              # separador de itens nas células de lista
+MAX_EVIDENCE = 400     # mesmo limite da checagem do sistema
 
-# accepted header names for each role (the first one found is used)
+# Nomes de coluna aceitos para cada papel; vale o primeiro que aparecer no cabeçalho
 ALIASES = {
-    "edital": ["edital_id", "id_edital", "edital"],
-    "field": ["field_id", "campo", "campo_id", "id_campo"],
+    "edital": ["id_edital", "edital_id", "edital"],
+    "field": ["campo", "field_id", "campo_id", "id_campo"],
     "status": ["status"],
-    "value": ["valor", "valor_literal", "value"],
-    "normalized": ["valor_normalizado", "normalizado", "normalized"],
-    "evidence": ["evidencia", "evidência", "evidence", "citacao", "citação"],
+    "value": ["value", "valor", "valor_literal"],
+    "normalized": ["normalized", "valor_normalizado", "normalizado"],
+    "evidence": ["evidence", "evidencia", "evidência", "citacao", "citação"],
     "page": ["pagina", "página", "page", "paginas"],
-    "obs": ["obs", "observacao", "observação", "observacoes", "notas"],
+    "obs": ["observacao", "observação", "obs", "observacoes", "notas"],
 }
 REQUIRED = ("edital", "field", "status", "value", "evidence")
 
+# Formato esperado do valor normalizado, por tipo de campo
 NORMALIZED_RE = {
     "date": r"\d{4}-\d{2}-\d{2}",
     "datetime": r"\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?",
@@ -44,30 +50,61 @@ BY_NAME = {spec.name: fid for fid, spec in FIELDS.items()}
 
 
 def map_columns(header: list[str]) -> dict[str, str]:
+    """Descobre qual coluna do cabeçalho faz cada papel (edital, campo, status...)."""
     lower = {h.strip().lower(): h for h in header}
     cols = {}
     for role, names in ALIASES.items():
-        for n in names:
-            if n in lower:
-                cols[role] = lower[n]
+        for name in names:
+            if name in lower:
+                cols[role] = lower[name]
                 break
     return cols
 
 
-def split(cell: str) -> list[str]:
-    return [p.strip() for p in (cell or "").split(SEP.strip())] if (cell or "").strip() else []
+def split(cell, sep: str = SEP) -> list[str]:
+    """'a | b | c' -> ['a', 'b', 'c'] (célula vazia vira lista vazia)."""
+    return [p.strip() for p in str(cell or "").split(sep) if p.strip()]
+
+
+def field_id(name: str) -> str | None:
+    """Aceita o código do campo (T1) ou o nome (tipo_proponente)."""
+    name = name.strip()
+    return name.upper() if name.upper() in FIELDS else BY_NAME.get(name)
+
+
+def read_tsv(path: Path) -> tuple[list[str], list[dict]]:
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f, delimiter="\t")
+        return reader.fieldnames or [], list(reader)
+
+
+def read_gold(path: Path) -> dict[tuple[str, str], dict]:
+    """Gabarito como {(edital, campo): {status, values, normalized, obs}}."""
+    header, rows = read_tsv(path)
+    cols = map_columns(header)
+    gold = {}
+    for row in rows:
+        g = lambda role: (row.get(cols.get(role, ""), "") or "").strip()  # noqa: E731
+        fid = field_id(g("field"))
+        if fid is None:
+            continue
+        gold[(g("edital"), fid)] = {
+            "status": g("status").lower(), "values": split(g("value")),
+            "normalized": split(g("normalized")), "obs": g("obs"),
+        }
+    return gold
 
 
 def check_rows(rows: list[dict], cols: dict[str, str], get_doc, check_evidence) -> list[tuple[int, str]]:
-    """Problems as (line number in the file, message). Line 1 is the header."""
+    """Problemas encontrados, como (linha do arquivo, mensagem). A linha 1 é o cabeçalho."""
     problems, seen = [], defaultdict(set)
     docs = {}
     for i, row in enumerate(rows, start=2):
         g = lambda role: (row.get(cols[role]) or "").strip() if role in cols else ""  # noqa: E731
-        edital, field, status = g("edital"), g("field"), g("status").lower()
-        fid = field.upper() if field.upper() in FIELDS else BY_NAME.get(field)
+        edital, status = g("edital"), g("status").lower()
+        fid = field_id(g("field"))
         if fid is None:
-            problems.append((i, f"unknown field '{field}'"))
+            problems.append((i, f"unknown field '{g('field')}'"))
             continue
         if fid in seen[edital]:
             problems.append((i, f"{edital} {fid}: duplicated line"))
@@ -75,21 +112,22 @@ def check_rows(rows: list[dict], cols: dict[str, str], get_doc, check_evidence) 
         spec = FIELDS[fid]
         tag = f"{edital} {fid}"
 
+        # Status e campos vazios
         if status not in STATUSES:
             problems.append((i, f"{tag}: status '{status}' (use extraido or nao_informado)"))
             continue
-        values, quotes = split(g("value")), split(g("evidence"))
-        pages = split(g("page"))
+        values, quotes, pages = split(g("value")), split(g("evidence")), split(g("page"))
         if status == "nao_informado":
             if values or quotes:
                 problems.append((i, f"{tag}: nao_informado must have empty value and evidence"))
             if "obs" in cols and not g("obs"):
                 problems.append((i, f"{tag}: nao_informado without the searched terms in obs (warning)"))
             continue
-
         if not values or not quotes:
             problems.append((i, f"{tag}: extraido needs value and evidence"))
             continue
+
+        # Quantidade de itens
         if not spec.multivalued and (len(values) > 1 or len(quotes) > 1) and "conflito" not in g("obs").lower():
             problems.append((i, f"{tag}: single-valued field with several items (mark 'conflito' in obs if intended)"))
         if len(values) != len(quotes):
@@ -97,6 +135,7 @@ def check_rows(rows: list[dict], cols: dict[str, str], get_doc, check_evidence) 
         if pages and len(pages) not in (1, len(quotes)):
             problems.append((i, f"{tag}: {len(pages)} page(s) for {len(quotes)} evidence(s)"))
 
+        # Formato do valor normalizado
         norm = g("normalized")
         pattern = NORMALIZED_RE.get(spec.kind)
         if pattern and "normalized" in cols:
@@ -106,6 +145,7 @@ def check_rows(rows: list[dict], cols: dict[str, str], get_doc, check_evidence) 
             if not norm and spec.kind not in ("money", "percent_or_money"):
                 problems.append((i, f"{tag}: normalized value missing ({spec.kind})"))
 
+        # Cada citação precisa existir no PDF e conter o valor
         if edital not in docs:
             try:
                 docs[edital] = get_doc(edital)
@@ -128,6 +168,7 @@ def check_rows(rows: list[dict], cols: dict[str, str], get_doc, check_evidence) 
             if page and page.isdigit() and res.page is not None and int(page) != res.page:
                 problems.append((i, f"{item}: page {page} in the file, quote found on page {res.page} (warning)"))
 
+    # Todo edital precisa ter os 18 campos
     counts = Counter(row.get(cols["edital"], "").strip() for row in rows)
     for edital, n in counts.items():
         missing = sorted(set(FIELDS) - seen[edital])
@@ -137,19 +178,18 @@ def check_rows(rows: list[dict], cols: dict[str, str], get_doc, check_evidence) 
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Confere um gabarito TSV antes do commit.")
     ap.add_argument("tsv")
     args = ap.parse_args()
 
-    with open(args.tsv, newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        header, rows = reader.fieldnames or [], list(reader)
+    header, rows = read_tsv(Path(args.tsv))
     cols = map_columns(header)
     print("columns:", {role: cols.get(role, "-") for role in ALIASES})
     missing = [r for r in REQUIRED if r not in cols]
     if missing:
         sys.exit(f"missing required columns: {missing}. Header found: {header}")
 
+    # Importados aqui para a leitura do gabarito não depender do texto extraído
     from editais.corpus import load_call
     from editais.evidence import check_evidence, index_document
 

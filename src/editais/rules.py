@@ -1,12 +1,12 @@
-"""Rule-based extraction: the first level of the cascade (decision D10).
+"""Extração por regras: o primeiro nível da cascata (D10).
 
-Rules cover fields whose wording is regular across calls (money, months, days,
-a deadline written as a sentence). They search the body of the call only, and
-every hit goes through the literal evidence check.
+As regras cobrem os campos que os editais costumam escrever do mesmo jeito: valores
+em reais, prazos em meses ou dias, o prazo de submissão escrito numa frase. Elas só
+procuram no corpo do edital, e todo acerto passa pela checagem literal.
 
-A rule can say "found", never "the call is silent": a regex that does not match
-proves nothing. Fields without a hit therefore come out as `incerto`, to be
-handed to the LLM (hybrid) or to the reviewer (rules only) (decision D41).
+Uma regra pode dizer "achei", mas nunca "o edital não fala disso": uma regex que não
+casa não prova nada. Por isso, campo sem acerto sai como `incerto` e vai para o LLM
+(no modo híbrido) ou para a revisão humana (no modo só regras) (D41).
 """
 import re
 from dataclasses import dataclass
@@ -16,7 +16,7 @@ from editais.evidence import LocatedText, check_evidence
 from editais.schema import FIELDS, Evidence, FieldRecord, Method, Status
 
 MONEY = r"R\$ ?\d{1,3}(?:\.\d{3})*(?:, ?\d{2})?"
-NUMBER_WORD = r"\d+ ?(?:\([a-zà-ú ]+\) ?)?"   # "12 (doze) " or "24 "
+NUMBER_WORD = r"\d+ ?(?:\([a-zà-ú ]+\) ?)?"   # "12 (doze) " ou "24 "
 MAX_SENTENCE = 300
 
 
@@ -24,7 +24,7 @@ MAX_SENTENCE = 300
 class Rule:
     pattern: re.Pattern
     normalize: Callable[[str], str | None]
-    must_contain: tuple[str, ...] = ()     # at least one of these words in the sentence
+    must_contain: tuple[str, ...] = ()     # a frase precisa ter pelo menos uma destas palavras
 
 
 def norm_money(value: str) -> str | None:
@@ -76,8 +76,10 @@ ITEM_NUMBER = re.compile(r"(?:^| )\d{1,2}(?:\.\d{1,3})+\.? ")   # " 3.1 ", " 5.7
 
 
 def sentence_around(text: str, start: int, end: int, max_chars: int = MAX_SENTENCE) -> str:
-    """The sentence containing text[start:end]. It starts after '. ', '; ', ': ' or at an item
-    number such as '3.1' (so section titles stay out), and ends at '. ' or '; ' (not at '2.000')."""
+    """A frase que contém text[start:end].
+
+    Começa depois de '. ', '; ', ': ' ou num número de item como '3.1' (assim o título
+    da seção fica de fora) e termina em '. ' ou '; ' (e não no ponto de '2.000')."""
     left = max(text.rfind(sep, 0, start) for sep in (". ", "; ", ": "))
     left = 0 if left < 0 else left + 2
     items = [m.start() + 1 for m in ITEM_NUMBER.finditer(text, max(0, start - max_chars), start)]
@@ -110,7 +112,7 @@ def apply_rule(field_id: str, rule: Rule, doc: LocatedText) -> FieldRecord:
 
 
 def extract_with_rules(doc: LocatedText) -> list[FieldRecord]:
-    """One record per field, in catalog order."""
+    """Um registro por campo, na ordem do catálogo."""
     return [apply_rule(fid, RULES[fid], doc) if fid in RULES
             else FieldRecord(field_id=fid, status=Status.INCERTO, note="rules: field not covered")
             for fid in FIELDS]

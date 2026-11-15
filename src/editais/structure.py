@@ -1,30 +1,31 @@
-#!/usr/bin/env python3
-"""Etapa 4 (v1) - deteccao de ESTRUTURA FORMAL por regras deterministicas (sem LLM).
+"""Detecção da estrutura formal do edital por regras, sem LLM (D5).
 
-Entrada : documentos_principais.csv + data/extracted/<arquivo_json>  (linhas com fonte/negrito)
-Saida   : data/snapshots/estrutura_<timestamp>.csv  (colunas da aba 'Estrutura' + colunas de auditoria)
-          relatorio no terminal, com a CONFERENCIA contra o SUMARIO do proprio documento.
+Entrada: documentos_principais.csv e data/extracted/<arquivo_json> (linhas com fonte e negrito).
+Saída: data/snapshots/estrutura_<data>.csv (colunas da aba 'Estrutura' do catálogo e de auditoria)
+e um relatório no terminal, conferindo o resultado com o sumário do próprio documento.
 
-Estrutura formal != conteudo tematico: aqui so se registra ONDE ha titulos. Um topico sem titulo
-proprio NAO aparece aqui (isso e a Etapa 5).
+Estrutura formal não é conteúdo: aqui só se registra onde há títulos. Um assunto sem título
+próprio não aparece aqui (isso fica com o topics.py). O que mais importa para a extração é
+saber onde começam os anexos, porque as regras só procuram no corpo.
 
-Regras (calibradas em 5 PDFs da FAPEMIG; a v0 com regras "caixa alta + negrito" gerava centenas de falsos
-positivos porque cabecalhos de tabela tambem sao negrito em caixa alta):
-  capitulo : "CAPITULO I - ..."
-  anexo    : "ANEXO I - ..." (so MAIUSCULAS; "Anexo 1." no meio de uma frase nao conta)
-  secao    : "1. OBJETIVO" / "1 OBJETIVO" (numero + titulo em MAIUSCULAS), inclusive quando o numero esta
-             sozinho numa linha ("1.") e o titulo na seguinte; titulo quebrado em 2 linhas e reunido
-  subsecao : "1.1 Titulo curto" (numeracao composta, ate 8 palavras, sem pontuacao final, sem data)
-  clausula : "CLAUSULA PRIMEIRA - ..." (minutas de Termo de Outorga dentro dos anexos)
-Cada elemento recebe a REGIAO: 'corpo' (texto da chamada) ou 'anexo:<rotulo>'. Clausulas de uma minuta
-contratual nao se misturam com as secoes do edital.
+As regras foram calibradas em 5 PDFs da FAPEMIG. A primeira versão usava "caixa alta + negrito"
+e dava centenas de falsos positivos, porque cabeçalho de tabela também é negrito em caixa alta.
+  capitulo : "CAPÍTULO I - ..."
+  anexo    : "ANEXO I - ..." (só em maiúsculas; "Anexo 1." no meio de uma frase não conta)
+  secao    : "1. OBJETIVO" ou "1 OBJETIVO" (número e título em maiúsculas), inclusive quando o número
+             está sozinho numa linha e o título na seguinte; título quebrado em 2 linhas é reunido
+  subsecao : "1.1 Título curto" (numeração composta, até 8 palavras, sem pontuação final, sem data)
+  clausula : "CLÁUSULA PRIMEIRA - ..." (minutas de Termo de Outorga dentro dos anexos)
+Cada elemento recebe a região: 'corpo' (texto da chamada) ou 'anexo:<rótulo>', para as cláusulas
+de uma minuta não se misturarem com as seções do edital.
 
-O SUMARIO (quando existe) e excluido da estrutura e usado so como referencia: quantos titulos principais
-listados nele foram achados no corpo. E uma referencia FRACA (cobre so titulos principais), nao substitui
-a conferencia manual.
+O sumário, quando existe, fica fora da estrutura e serve só de referência: quantos títulos
+principais listados nele foram achados no corpo. É uma referência fraca (só cobre os títulos
+principais) e não substitui a conferência manual.
 
-Tamanho de fonte NAO decide nada (nos 5 documentos titulos e corpo tem o mesmo tamanho; o negrito varia:
-em 193 o sumario nao e negrito e o corpo e). Fonte e negrito ficam registrados para auditoria.
+O tamanho da fonte não decide nada: nos 5 documentos, títulos e corpo têm o mesmo tamanho, e o
+negrito varia (no 193 o sumário não é negrito e o corpo é). Fonte e negrito ficam registrados
+só para conferência.
 
 Uso:  python -m editais.structure [--root .] [--ids FAPEMIG-116,FAPEMIG-192] [--show]
 """
@@ -42,7 +43,7 @@ from editais.config import PROJECT_ROOT
 
 CAP_RE = re.compile(r"^CAP[ÍI]TULO\s+([IVXLC]+|\d+)\b\s*[-–:]?\s*(.*)$")
 ANEXO_RE = re.compile(r"^ANEXO\s+([IVXLC]+|\d+|[ÚU]NICO)\b\s*[-–:]?\s*(.*)$")
-ANEXO_MIX_RE = re.compile(r"^Anexo\s+([IVXLC]+|\d+)\s*[-–:]\s*(\S.*)$")  # "Anexo 4 – MODELO ..." (so se negrito)
+ANEXO_MIX_RE = re.compile(r"^Anexo\s+([IVXLC]+|\d+)\s*[-–:]\s*(\S.*)$")  # "Anexo 4 – MODELO ..." (só se estiver em negrito)
 CLAUSULA_RE = re.compile(r"^CL[ÁA]USULA\s+(.+)$")
 STOP_JOIN_RE = re.compile(r"^(ANEXOS?|SUM[ÁA]RIO)$")
 SEC_RE = re.compile(r"^(\d{1,2})\.?\s+(\S.*)$")
@@ -66,13 +67,13 @@ def is_title(s, min_letters=3):
 
 
 def valid_sec_title(title):
-    """Titulo de secao plausivel: comeca com letra, sem ':' no meio, sem marcadores de modelo ([ ou {)."""
+    """Título de seção plausível: começa com letra, sem ':' no meio e sem marcas de modelo ([ ou {)."""
     return title[:1].isalpha() and ":" not in title and not re.search(r"[\[\]{}]", title)
 
 
 def join_title(lines, i, base):
-    """Reune linhas seguintes que continuam um titulo em MAIUSCULAS (mesma pagina, mesmo negrito, nao numeradas).
-    Devolve (texto_adicional, ultimo_indice_consumido)."""
+    """Junta as linhas seguintes que continuam um título em maiúsculas (mesma página, mesmo
+    negrito, sem numeração). Devolve (texto_adicional, último_índice_usado)."""
     extra, j = [], i
     while j + 1 < len(lines) and len(extra) < 12:
         nx = lines[j + 1]
@@ -122,7 +123,7 @@ def classify(lines):
                 and not SEC_RE.match(lines[i + 1]["t"]) and lines[i + 1]["page"] == l["page"] \
                 and not (ANEXO_RE.match(lines[i + 1]["t"]) or CAP_RE.match(lines[i + 1]["t"])
                          or CLAUSULA_RE.match(lines[i + 1]["t"]) or STOP_JOIN_RE.match(lines[i + 1]["t"])) \
-                and (t.endswith(".") or (l["bold"] and lines[i + 1]["bold"])):  # "9" sem ponto so com negrito (evita celulas de tabela)
+                and (t.endswith(".") or (l["bold"] and lines[i + 1]["bold"])):  # "9" sem ponto só vale em negrito (evita células de tabela)
             title = lines[i + 1]["t"]
             extra, j = join_title(lines, i + 1, lines[i + 1])
             if extra:
@@ -141,7 +142,7 @@ def classify(lines):
         elif (m := SUB_RE.match(t)):
             body = m.group(2)
             first = body.split()[0]
-            # "4.3 desta Chamada" / "4.3 A" sao referencias cruzadas no inicio de linha, nao titulos
+            # "4.3 desta Chamada" ou "4.3 A" são referências cruzadas no começo da linha, e não títulos
             if len(body.split()) <= MAX_SUB_WORDS and not re.search(r"[.;,:]$", body) \
                     and not re.search(r"\d{1,2}/\d{1,2}", body) and first[0].isupper() and len(body.split()) >= 2 \
                     or (len(body.split()) == 1 and len(first) > 2 and first[0].isupper() and not re.search(r"[.;,:]$", body)):
@@ -160,7 +161,8 @@ def key(c):
 
 def parse(doc):
     """Devolve (linhas, elementos_do_corpo_e_anexos, elementos_do_sumario, tem_sumario, (ini, fim)).
-    (ini, fim) = intervalo de indices de linha do TEXTO DA CHAMADA: apos o sumario e antes do primeiro anexo."""
+
+    (ini, fim) é o intervalo de linhas do texto da chamada: depois do sumário e antes do primeiro anexo."""
     lines = load_lines(doc)
     cands = classify(lines)
     toc, toc_idx = [], set()

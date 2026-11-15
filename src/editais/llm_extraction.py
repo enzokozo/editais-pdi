@@ -1,8 +1,11 @@
-"""LLM extraction: the second level of the cascade (decisions D10, D27, D37, D38).
+"""Extração com LLM: o segundo nível da cascata (D10, D27).
 
-For one group of fields (P, L, T, I or E), keyword retrieval picks candidate passages,
-the local model answers in a JSON Schema built for exactly those fields, and every
-quote goes through the literal evidence check. One LLM call per group (D22).
+Para cada grupo de campos (P, L, T, I ou E):
+  1. a busca por palavras-chave escolhe os trechos candidatos do edital;
+  2. o modelo local responde num JSON Schema feito só para aqueles campos;
+  3. cada citação passa pela checagem literal (D37, D38).
+
+É uma chamada ao LLM por grupo.
 """
 import re
 import time
@@ -18,10 +21,10 @@ from editais.llm import LLMError, ask_json
 from editais.rules import norm_datetime, norm_int, norm_money, norm_percent
 from editais.schema import FIELDS, Evidence, FieldRecord, Method, Status
 
-PASSAGE_CHARS = 8000       # ~2,000-2,500 tokens of passages, within num_ctx 4096 (D22)
+PASSAGE_CHARS = 8000       # uns 2.000-2.500 tokens de trechos, dentro do num_ctx de 4096 (D22)
 CHUNK_LINES, CHUNK_STEP = 6, 4
 SEPARATOR = "\n---\n"
-# Timetables are tables whose cells have dates but no keywords: count dates as signal for P1-P3.
+# Cronogramas são tabelas com datas e sem palavras-chave nas células: para P1-P3, as datas também contam
 DATE_RE = re.compile(r"\b\d{1,2}/\d{1,2}/\d{4}\b")
 DATE_FIELDS = {"P1", "P2", "P3"}
 
@@ -80,10 +83,10 @@ SYSTEM = (
 )
 
 
-# ----------------------------------------------------------------------------- answer schemas
-# The schemas are permissive on purpose: one incoherent field must not invalidate the
-# whole group (seen in step 10: one bad field turned 5-6 fields into `falha`).
-# Coherence is decided per field in `to_record` (D48).
+# ----------------------------------------------------------------------------- formato da resposta
+# Os schemas são permissivos de propósito: um campo incoerente não pode invalidar o grupo
+# inteiro (na primeira execução, um campo ruim levava 5 ou 6 campos para `falha`).
+# A coerência é decidida campo a campo em `to_record` (D48).
 class SingleAnswer(BaseModel):
     evidencia: str | None
     valor: str | None
@@ -97,19 +100,19 @@ class ListAnswer(BaseModel):
 
 
 def answer_schema(field_ids: list[str]) -> type[BaseModel]:
-    """A model with one key per field, e.g. {'P2': ListAnswer, 'L1': SingleAnswer}."""
+    """Um modelo com uma chave por campo, ex.: {'P2': ListAnswer, 'L1': SingleAnswer}."""
     return create_model("GroupAnswer", **{
         fid: (ListAnswer if FIELDS[fid].multivalued else SingleAnswer, ...) for fid in field_ids})
 
 
-# ----------------------------------------------------------------------------- retrieval
+# ----------------------------------------------------------------------------- busca de trechos
 def _chunk_text(doc: LocatedText, first: int, last: int) -> str:
     end = doc.starts[last + 1] if last + 1 < len(doc.starts) else len(doc.text)
     return doc.text[doc.starts[first]:end].strip()
 
 
 def retrieve(doc: LocatedText, field_ids: list[str], budget: int = PASSAGE_CHARS) -> list[str]:
-    """Best-scoring windows of lines for these fields, in document order, within `budget` chars."""
+    """Janelas de linhas com mais palavras-chave desses campos, na ordem do documento, até `budget` caracteres."""
     keywords = {k for fid in field_ids for k in KEYWORDS[fid]}
     count_dates = bool(DATE_FIELDS & set(field_ids))
     n = len(doc.starts)
@@ -143,7 +146,7 @@ def build_prompt(field_ids: list[str], passages: list[str]) -> str:
     return f"Campos pedidos:\n{asked}\n\nTrechos do edital:\n{SEPARATOR.join(passages)}"
 
 
-# ----------------------------------------------------------------------------- answer -> record
+# ----------------------------------------------------------------------------- resposta -> registro
 def normalize_value(field_id: str, value: str) -> str | None:
     kind = FIELDS[field_id].kind
     if kind in ("date", "datetime"):
@@ -163,7 +166,7 @@ def _uncertain(field_id: str, value, reason: str) -> FieldRecord:
 
 
 def to_record(field_id: str, answer: BaseModel, doc: LocatedText, note: str | None = None) -> FieldRecord:
-    """Decide the field status from the model's answer (coherence rules of D37, per field)."""
+    """Decide o status do campo a partir da resposta do modelo (regras de coerência da D37)."""
     is_list = isinstance(answer, ListAnswer)
     values = answer.valores if is_list else ([answer.valor] if answer.valor else [])
     quotes = answer.evidencias if is_list else ([answer.evidencia] if answer.evidencia else [])
@@ -174,7 +177,7 @@ def to_record(field_id: str, answer: BaseModel, doc: LocatedText, note: str | No
         return FieldRecord(field_id=field_id, status=Status.NAO_INFORMADO, method=Method.LLM, note=note)
 
     if not values and quotes and FIELDS[field_id].kind == "text":
-        values = list(quotes)        # for text fields the literal quote is the answer
+        values = list(quotes)        # em campo de texto, a própria citação é a resposta
     if not values:
         return _uncertain(field_id, None, "extraido without a value")
     if not quotes:
@@ -188,7 +191,7 @@ def to_record(field_id: str, answer: BaseModel, doc: LocatedText, note: str | No
                            normalized=normalize_value(field_id, values[0]), note=note,
                            evidence=[Evidence(text=quotes[0], page=check.page, region=check.region)])
 
-    # list answer: keep only values backed by a verified quote
+    # Em listas, só ficam os valores que têm uma citação conferida
     kept, evidence = [], []
     for value in values:
         for quote in quotes:
@@ -209,7 +212,7 @@ def to_record(field_id: str, answer: BaseModel, doc: LocatedText, note: str | No
                        note="; ".join(notes) or None)
 
 
-# ----------------------------------------------------------------------------- one call per group
+# ----------------------------------------------------------------------------- uma chamada por grupo
 @dataclass
 class CallStats:
     group: str
@@ -222,8 +225,10 @@ class CallStats:
 
 def extract_group(doc: LocatedText, field_ids: list[str], model: str = DEFAULT_MODEL,
                   max_attempts: int = 1) -> tuple[list[FieldRecord], CallStats]:
-    """One call for a group of fields. No retry by default: with temperature 0 and a fixed
-    seed the same prompt returns the same answer, so a retry only doubles the time (D48)."""
+    """Uma chamada para um grupo de campos.
+
+    Por padrão não há nova tentativa: com temperatura 0 e seed fixa, o mesmo prompt
+    devolve a mesma resposta, então tentar de novo só dobraria o tempo (D48)."""
     stats = CallStats(group=FIELDS[field_ids[0]].group, fields=field_ids)
     passages = retrieve(doc, field_ids)
     if not passages:
@@ -243,7 +248,7 @@ def extract_group(doc: LocatedText, field_ids: list[str], model: str = DEFAULT_M
             stats.error = f"{e.__class__.__name__}: {e}"[:300]
             break
         finally:
-            stats.seconds += round(time.perf_counter() - t0, 2)   # failed calls count too
+            stats.seconds += round(time.perf_counter() - t0, 2)   # chamadas que falham também contam
         stats.prompt_tokens = result.prompt_tokens
         stats.error = None
         note = "llm: prompt near context limit" if result.near_ctx_limit else None
@@ -254,7 +259,7 @@ def extract_group(doc: LocatedText, field_ids: list[str], model: str = DEFAULT_M
 
 def extract_with_llm(doc: LocatedText, field_ids: list[str], model: str = DEFAULT_MODEL
                      ) -> tuple[dict[str, FieldRecord], list[CallStats]]:
-    """Run one call per group for the given fields (serially: a single GPU, D13)."""
+    """Faz uma chamada por grupo, uma depois da outra (só há uma GPU, D13)."""
     groups: dict[str, list[str]] = {}
     for fid in field_ids:
         groups.setdefault(FIELDS[fid].group, []).append(fid)
@@ -267,7 +272,7 @@ def extract_with_llm(doc: LocatedText, field_ids: list[str], model: str = DEFAUL
 
 
 def combine(rule_records: list[FieldRecord], llm_records: dict[str, FieldRecord]) -> list[FieldRecord]:
-    """Hybrid: keep what the rules extracted; replace the rest by the LLM answer."""
+    """Modo híbrido: fica o que as regras extraíram; o resto vem da resposta do LLM."""
     out = []
     for r in rule_records:
         llm = llm_records.get(r.field_id)
