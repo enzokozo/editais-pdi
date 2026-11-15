@@ -1,8 +1,8 @@
-"""Record the execution environment (for reproducibility and the thesis methods section).
+"""Registra o ambiente de execução (versões e hardware), para a reprodutibilidade e a seção de Materiais e Métodos (D17).
 
-Usage:
+Uso:
   python scripts/check_env.py
-  python scripts/check_env.py --crewai-call qwen3.5:2b   # also tests CrewAI -> Ollama
+  python scripts/check_env.py --crewai-call qwen3.5:2b   # também testa CrewAI -> Ollama
 """
 import argparse
 import json
@@ -50,7 +50,7 @@ def gpu_info() -> str:
 
 
 def crewai_smoke_test(model: str) -> str:
-    """One short call through CrewAI's LLM wrapper, to prove the integration works."""
+    """Uma chamada curta pela camada LLM do CrewAI, para provar que a integração funciona."""
     from crewai import LLM
 
     llm = LLM(model=f"ollama/{model}", base_url=OLLAMA_URL, temperature=0)
@@ -73,7 +73,7 @@ def main():
     if args.crewai_call:
         try:
             env["crewai_smoke_test"] = crewai_smoke_test(args.crewai_call)
-        except Exception as e:  # report any integration failure instead of crashing
+        except Exception as e:  # mostra a falha de integração em vez de quebrar
             env["crewai_smoke_test"] = f"FAILED: {e.__class__.__name__}: {e}"
 
     print(json.dumps(env, ensure_ascii=False, indent=2))

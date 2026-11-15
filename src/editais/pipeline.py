@@ -1,18 +1,18 @@
-"""End-to-end pipeline: one CrewAI Flow run per call (decisions D13, D24, D30).
+"""Pipeline completo: uma execução do CrewAI Flow por edital (D13, D24).
 
-    Scan agent (Varredura)        -> main document of the call and its text
-    Extraction agent (Extracao)   -> 18 field records (rules for now; LLM fallback in step 10)
-    Consolidation agent           -> consistency checks, JSON and review rows
+    Agente de Varredura      -> documento principal do edital e o seu texto
+    Agente de Extração       -> os 18 campos, pela cascata de regras e LLM
+    Agente de Consolidação   -> consistência, JSON e linhas da planilha de revisão
 
-Calls are processed one after another (a single GPU, D13). Each step's time is logged;
-the run summary reports the execution success rate (TSE) and the median latency.
+Os editais são processados um depois do outro (só há uma GPU, D13). O tempo de cada
+etapa é registrado, e o resumo mostra a taxa de sucesso (TSE) e a latência mediana.
 
-Modes (decision D16, D45):
-  hybrid  rules first, LLM for the fields the rules did not extract (default; feeds the review sheet)
-  rules   rules only
-  llm     LLM for all 18 fields, with the same keyword retrieval
+Modos (D16, D45):
+  hybrid  regras primeiro e LLM nos campos que elas não acharam (padrão; alimenta a planilha)
+  rules   só regras
+  llm     LLM nos 18 campos, com a mesma busca de trechos
 
-Usage:
+Uso:
   python -m editais.pipeline FAPEMIG-192 FAPEMIG-116 FAPEMIG-132
   python -m editais.pipeline FAPEMIG-116 --mode rules
   python -m editais.pipeline FAPEMIG-116 --model hf.co/unsloth/Qwen3.5-2B-GGUF:Q4_K_M
@@ -37,15 +37,15 @@ from editais.schema import FIELDS, EditalExtraction, FieldRecord, Status
 MODES = ("hybrid", "rules", "llm")
 
 
-# ----------------------------------------------------------------------------- steps (plain functions)
+# ----------------------------------------------------------------------------- etapas (funções simples)
 def scan_step(edital_id: str) -> tuple[dict, dict]:
-    """Scan agent: resolve the main document chosen by the collector and load its text."""
+    """Varredura: acha o documento principal do edital e carrega o texto dele."""
     return load_call(edital_id)
 
 
 def extraction_step(doc: dict, mode: str = "hybrid", model: str = DEFAULT_MODEL
                     ) -> tuple[list[FieldRecord], list[CallStats]]:
-    """Extraction agent: the cascade of rules and LLM, according to the mode."""
+    """Extração: a cascata de regras e LLM, conforme o modo."""
     located = index_document(doc)
     if mode == "rules":
         return extract_with_rules(located), []
@@ -59,7 +59,7 @@ def extraction_step(doc: dict, mode: str = "hybrid", model: str = DEFAULT_MODEL
 
 
 def consolidation_step(edital_id: str, row: dict, doc: dict, fields: list[FieldRecord], mode: str = "hybrid"):
-    """Consolidation agent: build the call record, check it, save JSON, prepare review rows."""
+    """Consolidação: monta o registro do edital, confere, salva o JSON e prepara a revisão."""
     ext = EditalExtraction(edital_id=edital_id, source=edital_id.split("-")[0].lower(),
                            document_id=row["id_anexo"], document_hash=doc["sha256"], fields=fields)
     issues = check_consistency(ext)
@@ -82,7 +82,7 @@ class CallState(BaseModel):
 
 
 class CallFlow(Flow[CallState]):
-    """Scan -> Extraction -> Consolidation for one call. A failed step skips the next ones."""
+    """Varredura -> Extração -> Consolidação de um edital. Se uma etapa falha, as seguintes são puladas."""
 
     def _timed(self, name: str, fn, *args):
         if self.state.error:
@@ -90,13 +90,13 @@ class CallFlow(Flow[CallState]):
         t0 = time.perf_counter()
         try:
             return fn(*args)
-        except Exception as e:  # recorded for the TSE instead of stopping the whole run
+        except Exception as e:  # fica registrado para a TSE, sem parar a execução inteira
             self.state.error = f"{name}: {e.__class__.__name__}: {e}"
             return None
         finally:
             self.state.timings[name] = round(time.perf_counter() - t0, 3)
 
-    # Each listener receives the return value of the step it listens to (CrewAI Flow).
+    # Cada etapa recebe o retorno da etapa anterior (é assim que o CrewAI Flow liga os passos)
     @start()
     def scan(self):
         return self._timed("scan", scan_step, self.state.edital_id)
@@ -166,7 +166,7 @@ def main():
 
     results = run(args.ids, args.mode, args.model)
     ok = [s for s in results if s.error is None]
-    if args.mode == "hybrid":   # the review sheet reflects the production mode only
+    if args.mode == "hybrid":   # a planilha de revisão só reflete o modo de uso real
         write_review_sheet([r for s in ok for r in s.rows], OUTPUT_DIR / "revisao_campos.xlsx")
     else:
         print(f"mode {args.mode}: evaluation run, review sheet not updated")

@@ -1,15 +1,14 @@
-#!/usr/bin/env python3
-"""Etapa 2 - download dos anexos PDF de editais selecionados.
+"""Download dos PDFs dos editais escolhidos.
 
-Entrada : anexos_*.csv gerado pelo collector.py (usa o mais recente por padrao).
-Saida   : data/pdfs/<ID_edital>/<id_anexo>_<nome>.pdf  +  data/manifest_downloads.csv
+Entrada: o anexos_*.csv mais recente gerado pelo fapemig_collector.
+Saída: data/pdfs/<ID_edital>/<id_anexo>_<nome>.pdf e uma linha por arquivo em data/manifest_downloads.csv.
 
-Garantias:
-  - nunca sobrescreve: arquivo ja existente vira status 'ja_existente';
-  - o manifesto e acrescentado a cada arquivo (append), entao uma interrupcao nao perde o historico;
-  - valida o PDF (cabecalho %PDF-, marcador %%EOF no final, bytes == Content-Length);
-  - arquivos suspeitos sao mantidos com sufixo .incompleto/.invalido para auditoria;
-  - arquivos identicos (SHA-256) sao marcados em 'duplicado_de', sem apagar nada.
+Cuidados:
+  - nunca sobrescreve: um arquivo que já existe fica com status 'ja_existente';
+  - cada download entra no manifesto na hora, então uma interrupção não perde o histórico;
+  - confere o PDF (cabeçalho %PDF-, marcador %%EOF no final e tamanho igual ao Content-Length);
+  - arquivos suspeitos ficam guardados com o sufixo .incompleto ou .invalido, para conferência;
+  - arquivos idênticos (mesmo SHA-256) são marcados em 'duplicado_de', sem apagar nada.
 
 Uso:
   python -m editais.downloader --ids FAPEMIG-195,FAPEMIG-116 --dry-run
@@ -49,7 +48,7 @@ def sha256_file(path: Path) -> str:
 
 
 def check_pdf(path: Path):
-    """Verificacao estrutural minima. NAO garante que o PDF tenha texto extraivel."""
+    """Conferência mínima da estrutura do arquivo. Não garante que o PDF tenha texto."""
     size = path.stat().st_size
     if size == 0:
         return False, "arquivo vazio"

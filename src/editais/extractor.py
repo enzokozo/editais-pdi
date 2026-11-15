@@ -1,20 +1,20 @@
-#!/usr/bin/env python3
-"""Etapa 3 - extracao de texto dos PDFs baixados (somente PDFs com texto selecionavel; sem OCR).
+"""Extração do texto dos PDFs baixados. Só funciona com PDF que tem texto; não há OCR.
 
-Entrada : data/manifest_downloads.csv (usa linhas com status 'ok' ou 'ja_existente')
-Saida   : data/extracted/<sha256[:16]>.json   (um por conteudo unico; texto por pagina + linhas
-                                               com tamanho de fonte/negrito, para a Etapa 4)
-          data/extraction_manifest.csv        (uma linha por anexo, acrescentada a cada execucao)
+Entrada: data/manifest_downloads.csv (as linhas com status 'ok' ou 'ja_existente').
+Saída:
+  data/extracted/<sha256[:16]>.json  um por conteúdo; texto por página e as linhas com
+                                     tamanho de fonte e negrito (usadas pelo structure.py)
+  data/extraction_manifest.csv       uma linha por anexo, acrescentada a cada execução
 
-Status de extracao (campo status_extracao):
-  ok             - texto presente em quase todas as paginas;
-  texto_parcial  - parte das paginas sem texto (possiveis paginas digitalizadas ou so imagem);
-  sem_texto      - nenhuma pagina com texto (provavel PDF digitalizado -> exigira OCR);
-  falha_abertura - o arquivo nao abriu (corrompido/protegido).
-IMPORTANTE: sem_texto / falha_abertura significam "NAO VERIFICADO", nunca "topico ausente".
+Status da extração (campo status_extracao):
+  ok             - quase todas as páginas têm texto;
+  texto_parcial  - parte das páginas sem texto (provavelmente digitalizadas ou só imagem);
+  sem_texto      - nenhuma página com texto (PDF digitalizado, precisaria de OCR);
+  falha_abertura - o arquivo não abriu (corrompido ou com senha).
+Atenção: sem_texto e falha_abertura querem dizer "não verificado", e não "o edital não tem".
 
-Limiares (hipoteses de trabalho, ajustaveis): pagina "com texto" = >= MIN_CHARS caracteres;
-'ok' = menos de MAX_PCT_SEM_TEXTO das paginas sem texto.
+Os limites são hipóteses de trabalho: uma página "tem texto" com pelo menos MIN_CHARS
+caracteres, e o PDF é 'ok' com menos de MAX_PCT_SEM_TEXTO das páginas sem texto.
 
 Uso:
   python -m editais.extractor --ids FAPEMIG-195,FAPEMIG-116
@@ -40,11 +40,11 @@ MANIFEST_FIELDS = [
 
 # ----------------------------------------------------------------------------- backend
 def extract_pymupdf(path: Path) -> dict:
-    """Backend padrao. Devolve estrutura neutra: n_pages, metadata, pages[{page,text,lines,n_images}]."""
+    """Extrator padrão. Devolve n_pages, metadata e pages[{page, text, lines, n_images}]."""
     try:
         import pymupdf as fitz  # PyMuPDF >= 1.24.3
     except ImportError:
-        import fitz  # nomes antigos
+        import fitz  # nome usado nas versões antigas
     pages = []
     with fitz.open(path) as doc:
         if doc.needs_pass:
@@ -71,10 +71,10 @@ def extract_pymupdf(path: Path) -> dict:
                 "backend_version": getattr(fitz, "__doc__", "").split("\n")[0][:60]}
 
 
-BACKEND = extract_pymupdf  # substituivel em testes
+BACKEND = extract_pymupdf  # pode ser trocado nos testes
 
 
-# ----------------------------------------------------------------------------- nucleo
+# ----------------------------------------------------------------------------- núcleo
 def summarize(result: dict) -> dict:
     chars = [len((p["text"] or "").strip()) for p in result["pages"]]
     sem = [p["page"] for p, c in zip(result["pages"], chars) if c < MIN_CHARS]
@@ -93,12 +93,12 @@ def summarize(result: dict) -> dict:
 def process_pdf(pdf_path: Path, sha: str, out_dir: Path):
     """Devolve (resumo, caminho_json, reaproveitado, erro)."""
     json_path = out_dir / f"{sha[:16]}.json"
-    if json_path.exists():  # nunca sobrescreve; conteudo identico ja extraido
+    if json_path.exists():  # nunca sobrescreve: o mesmo conteúdo já foi extraído
         doc = json.loads(json_path.read_text(encoding="utf-8"))
         return doc["summary"], json_path, True, ""
     try:
         result = BACKEND(pdf_path)
-    except Exception as e:  # PDF corrompido, senha, etc.
+    except Exception as e:  # PDF corrompido, com senha etc.
         return ({"n_paginas": 0, "n_caracteres": 0, "paginas_sem_texto": [], "pct_sem_texto": "",
                  "status_extracao": "falha_abertura"}, None, False, f"{type(e).__name__}: {e}")
     summary = summarize(result)
@@ -124,7 +124,7 @@ def main():
     with open(dl_manifest, newline="", encoding="utf-8-sig") as f:
         rows = [r for r in csv.DictReader(f)
                 if r["status"] in ("ok", "ja_existente") and (ids is None or r["ID_edital"] in ids)]
-    # uma linha por (ID_edital, id_anexo): se houve varias tentativas, vale a ultima
+    # Uma linha por (ID_edital, id_anexo): se houve várias tentativas, vale a última
     rows = list({(r["ID_edital"], r["id_anexo"]): r for r in rows}.values())
 
     out_dir = root / "data" / "extracted"

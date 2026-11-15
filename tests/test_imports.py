@@ -22,6 +22,8 @@ MODULES = [
     "editais.consolidation",
     "editais.pipeline",
     "editais.llm_extraction",
+    "editais.gold",
+    "editais.evaluation",
 ]
 
 

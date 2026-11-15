@@ -1,8 +1,12 @@
-"""Literal evidence check: the barrier against invented values (decisions D11, D38).
+"""Checagem literal da evidência: a barreira contra valores inventados (D11, D38).
 
-An evidence quote is accepted only if it (1) occurs literally in the document,
-(2) contains the extracted value and (3) is short enough to point at it.
-Comparison ignores line breaks and repeated spaces, and fixes misread PDF glyphs.
+Uma citação só é aceita se:
+  1. aparece literalmente no documento;
+  2. contém o valor extraído;
+  3. é curta o bastante para apontar para ele (até 400 caracteres).
+
+A comparação ignora quebras de linha e espaços repetidos, e corrige os caracteres
+que o PDF extrai errado (ligaduras).
 """
 import bisect
 import re
@@ -20,15 +24,15 @@ def normalize(text: str) -> str:
 
 @dataclass
 class LocatedText:
-    """Document lines joined into one string, keeping where each line starts."""
+    """Linhas do documento juntas numa string só, guardando onde cada linha começa."""
     text: str
     starts: list[int]
     pages: list[int]
-    annex_start: int | None   # index of the first annex line (from structure.py), if any
+    annex_start: int | None   # índice da primeira linha de anexo (vem do structure.py), se houver
 
 
 def index_lines(lines: list[tuple[int, str]], annex_start: int | None = None) -> LocatedText:
-    """lines: [(page, line)] as returned by textnorm.clean_lines."""
+    """Recebe [(página, linha)], no formato do textnorm.clean_lines."""
     parts, starts, pages, pos = [], [], [], 0
     for page, line in lines:
         line = normalize(line)
@@ -40,7 +44,7 @@ def index_lines(lines: list[tuple[int, str]], annex_start: int | None = None) ->
 
 
 def index_document(doc: dict) -> LocatedText:
-    """Index an extracted PDF (data/extracted/*.json) with the annex boundary from structure.py."""
+    """Indexa um PDF extraído (data/extracted/*.json), marcando onde começam os anexos."""
     lines, _, _, _, (_, first_annex) = structure.parse(doc)
     pairs = [(line["page"], line["t"]) for line in lines]
     return index_lines(pairs, annex_start=first_annex if first_annex < len(lines) else None)

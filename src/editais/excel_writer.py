@@ -1,25 +1,24 @@
-#!/usr/bin/env python3
-"""Cria/atualiza output/catalogo_editais_pdi.xlsx sem perder registros anteriores.
+"""Cria ou atualiza o catálogo output/catalogo_editais_pdi.xlsx sem perder registros anteriores.
 
-Abas: Editais | Estrutura | Topicos | Auditoria (nomes e colunas conforme a especificacao do projeto)
-      + Contagens (formulas vivas que mantem SEPARADAS as contagens exigidas: registros do portal,
-        candidatos com documento, baixados, extraidos, verificados manualmente).
+Abas: Editais, Estrutura, Topicos e Auditoria (nomes e colunas da especificação do projeto),
+mais Contagens, com fórmulas que mantêm separadas as contagens pedidas: registros do portal,
+candidatos com documento, baixados, extraídos e verificados manualmente.
 
-Fontes (todas geradas pelas etapas anteriores):
-  data/snapshots/editais_*.csv      (collector.py; usa o mais recente)
-  data/manifest_downloads.csv       (downloader.py)
-  data/extraction_manifest.csv      (extractor.py)
-  documentos_principais.csv         (decisao manual/assistida: qual PDF e o texto da chamada)
+Fontes (todas geradas pelos passos anteriores):
+  data/snapshots/editais_*.csv      (fapemig_collector; usa o mais recente)
+  data/manifest_downloads.csv       (downloader)
+  data/extraction_manifest.csv      (extractor)
+  documentos_principais.csv         (escolha manual de qual PDF é o texto da chamada)
 
-Regras de preservacao:
-  - ja existindo o .xlsx, ele e copiado para output/backups/ ANTES de qualquer alteracao;
-  - atualizacao por ID_edital (upsert); colunas manuais (Observacoes) nunca sao tocadas;
-  - um valor existente NAO e trocado por um valor vazio/indisponivel;
-  - toda alteracao de valor existente e listada em output/changelog_<timestamp>.csv;
-  - as abas Estrutura, Topicos, Auditoria e Contagens nao sao tocadas se ja existirem.
+Cuidados para não perder nada:
+  - se o .xlsx já existe, ele é copiado para output/backups/ antes de qualquer mudança;
+  - a atualização é por ID_edital, e as colunas manuais (Observacoes) nunca são mexidas;
+  - um valor existente nunca é trocado por vazio ou indisponível;
+  - toda mudança de valor fica listada em output/changelog_<data>.csv;
+  - as abas Estrutura, Topicos, Auditoria e Contagens não são mexidas se já existirem.
 
-Estados padronizados para lacunas: NAO_DISPONIVEL (a fonte nao informa) | NAO_TENTADO (etapa nao executada)
-| SEM_PRINCIPAL_DESIGNADO (ha PDFs baixados mas nenhum foi designado como texto da chamada).
+Marcas para lacunas: NAO_DISPONIVEL (a fonte não informa), NAO_TENTADO (o passo não rodou) e
+SEM_PRINCIPAL_DESIGNADO (há PDFs baixados, mas nenhum foi escolhido como texto da chamada).
 """
 import argparse
 import csv
@@ -44,13 +43,13 @@ SHEETS = {
         "ID_edital", "Instituicao", "Numero_edital", "Titulo", "Ano", "Status", "Data_publicacao",
         "Prazo_submissao", "URL_oficial", "URL_documento", "Arquivo_local", "Hash_documento",
         "Status_download", "Status_extracao", "Observacoes",
-        # extras (alem dos campos sugeridos)
+        # Colunas extras, além das sugeridas
         "Inicio_submissao", "Valor_portal", "N_anexos", "N_anexos_pdf", "Escopo_triagem",
         "Id_anexo_principal", "Coletado_em",
     ],
     "Estrutura": ["ID_edital", "ID_documento", "Tipo_elemento", "Titulo_secao", "Nivel_hierarquico",
                   "Pagina_inicial", "Pagina_final", "Evidencia", "Status_validacao",
-                  "Regiao", "Numero", "Negrito", "Tamanho_fonte", "Confianca"],  # 5 ultimas = extras de auditoria
+                  "Regiao", "Numero", "Negrito", "Tamanho_fonte", "Confianca"],  # as 5 últimas são extras de auditoria
     "Topicos": ["ID_edital", "ID_documento", "Topico_padronizado", "Estado", "Trecho_evidencia", "Pagina",
                 "Secao", "Metodo_extracao", "Status_validacao"],
     "Auditoria": ["ID_edital", "Campo_ou_topico", "Valor_automatico", "Valor_referencia",
@@ -96,7 +95,7 @@ def build_rows(root: Path, editais_csv: str) -> list:
     editais = read_csv(editais_csv)
     dl = {}
     for r in read_csv(root / "data" / "manifest_downloads.csv") if (root / "data" / "manifest_downloads.csv").exists() else []:
-        dl[(r["ID_edital"], r["id_anexo"])] = r  # ultima linha vale
+        dl[(r["ID_edital"], r["id_anexo"])] = r  # vale a última linha
     ex = {}
     exm = root / "data" / "extraction_manifest.csv"
     for r in read_csv(exm) if exm.exists() else []:
@@ -271,7 +270,7 @@ def update_workbook(xlsx: Path, rows: list, out_dir: Path, estrutura_csv=None, r
     ws, created = ensure_sheet(wb, "Editais", headers)
     if created:
         set_widths(ws, [14, 11, 14, 60, 7, 11, 14, 19, 55, 55, 45, 20, 14, 14, 30, 19, 12, 9, 12, 24, 12, 19])
-    # mapeia colunas pelo cabecalho existente (tolera colunas reordenadas/adicionadas)
+    # Mapeia as colunas pelo cabeçalho que já existe (aceita colunas reordenadas ou novas)
     head_row = [c.value for c in ws[1]]
     for h in headers:
         if h not in head_row:
@@ -297,7 +296,7 @@ def update_workbook(xlsx: Path, rows: list, out_dir: Path, estrutura_csv=None, r
                 old = ws.cell(row=r, column=colidx[h]).value
                 new = row[h]
                 if new in ("", None, NA, NT) and old not in ("", None, NA, NT):
-                    continue  # nunca troca valor existente por vazio/indisponivel
+                    continue  # nunca troca um valor existente por vazio ou indisponível
                 if not same_value(old, new):
                     changes.append((row[KEY], h, old, new))
                     ws.cell(row=r, column=colidx[h], value=new)

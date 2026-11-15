@@ -1,33 +1,31 @@
-#!/usr/bin/env python3
-"""Etapa 5 (v1) - classificacao de topicos por regras (titulos + palavras-chave). Sem LLM.
+"""Classificação de tópicos por regras (títulos e palavras-chave), sem LLM.
 
-Entrada : documentos_principais.csv, data/extracted/<json>, data/extraction_manifest.csv
-Saida   : data/snapshots/topicos_<timestamp>.csv   (colunas da aba 'Topicos' + auditoria)
-          matriz topico x edital no terminal
+Entrada: documentos_principais.csv, data/extracted/<json> e data/extraction_manifest.csv.
+Saída: data/snapshots/topicos_<data>.csv (colunas da aba 'Topicos' e de auditoria) e uma
+matriz tópico x edital no terminal.
 
-Escopo do texto analisado (v1): a chamada (apos o sumario, ate o primeiro anexo) E os anexos que fazem parte do
-PDF principal (regra definida pelo pesquisador: anexos contam como parte do edital). Cada topico e avaliado nas
-duas regioes e o resultado fica registrado separadamente:
-  Estado_somente_corpo : so o texto da chamada (analise de sensibilidade; vale se a banca nao aceitar anexos);
-  Estado               : corpo + anexos (regra principal). Os anexos so podem ELEVAR o estado, nunca rebaixa-lo;
-  Regiao               : onde esta a evidencia usada em 'Estado' (corpo | anexo).
-Cuidado: minutas de Termo de Outorga sao modelos longos que citam muitos assuntos (vigencia, sigilo, obrigacoes);
-nos anexos so contam (a) linha curta em CAIXA ALTA/negrito que bata com o titulo do topico, ou (b) >= 2 linhas
-de conteudo. Anexos de PDFs separados do principal NAO sao lidos (limitacao conhecida).
-O topico 18 (anexos e formularios) usa a estrutura.
+O texto analisado é a chamada (depois do sumário, até o primeiro anexo) e os anexos que estão
+dentro do PDF principal, porque os anexos contam como parte do edital (D7). Cada tópico é
+avaliado nas duas regiões, e o resultado de cada uma fica registrado:
+  Estado_somente_corpo : só o texto da chamada (análise de sensibilidade, caso os anexos não sejam aceitos);
+  Estado               : corpo + anexos (regra principal). Os anexos só podem subir o estado, nunca baixar;
+  Regiao               : onde está a evidência usada em 'Estado' (corpo ou anexo).
+Cuidado: minutas de Termo de Outorga são modelos longos que citam muitos assuntos (vigência,
+sigilo, obrigações). Nos anexos só contam (a) uma linha curta em caixa alta ou negrito que bata
+com o título do tópico, ou (b) pelo menos 2 linhas de conteúdo. Anexos em PDFs separados do
+principal não são lidos (limitação conhecida). O tópico 18 (anexos e formulários) usa a estrutura.
 
-ESTADOS (por edital x topico):
-  Presente        : titulo de secao do corpo bate com o topico (metodo 'titulo_secao'), OU >= 2 linhas distintas
-                    do corpo batem com palavras-chave do topico ('palavras_chave').
-  Incerto         : exatamente 1 linha do corpo bate so por palavra-chave (evidencia fraca/ambigua).
-  Ausente         : documento examinado (texto extraido ok e corpo com texto) e NENHUMA regra bateu.
-                    Significa "sem evidencia conforme estas regras", nao "o edital nao trata do assunto".
-  Nao verificado  : extracao ruim/parcial ou corpo vazio: nao se afirma nada.
+Estados de cada par edital x tópico:
+  Presente        : um título de seção do corpo bate com o tópico (método 'titulo_secao'), ou pelo
+                    menos 2 linhas diferentes do corpo batem com as palavras-chave ('palavras_chave').
+  Incerto         : só 1 linha do corpo bate, e só por palavra-chave (evidência fraca).
+  Ausente         : o documento foi examinado (texto ok, corpo com texto) e nenhuma regra bateu.
+                    Quer dizer "sem evidência por estas regras", e não "o edital não trata disso".
+  Nao verificado  : extração ruim ou parcial, ou corpo vazio: não se afirma nada.
 
-ATENCAO: confirmar que um trecho existe NAO confirma que o significado esta certo (ex.: a palavra
-"cronograma" aparece em "cronograma fisico do projeto", que e outra coisa). Por isso a validacao manual
-(aba Auditoria) e obrigatoria antes de qualquer frequencia ser citada. Os padroes abaixo sao HIPOTESES
-iniciais (taxonomia do projeto), nao resultados.
+Achar um trecho não confirma que o sentido está certo: "cronograma" aparece em "cronograma
+físico do projeto", que é outra coisa. Por isso a conferência manual (aba Auditoria) vem antes
+de citar qualquer frequência. Os padrões abaixo são hipóteses iniciais, e não resultados.
 
 Uso:  python -m editais.topics [--root .] [--ids FAPEMIG-192] [--show]
 """
@@ -43,7 +41,7 @@ from pathlib import Path
 from editais import structure
 from editais.config import PROJECT_ROOT
 
-# (nome, [padroes de TITULO], [padroes de CONTEUDO]) - sem acentos, minusculas
+# (nome, [padrões de título], [padrões de conteúdo]), sem acentos e em minúsculas
 TOPICS = [
     ("Objetivo da chamada",
      [r"^objetivo"],
@@ -98,8 +96,8 @@ TOPICS = [
      [r"reger-se-a", r"lei (federal |estadual )?n[o°º]?\.? ?[\d\.]+", r"decreto (federal |estadual )?n[o°º]?\.? ?[\d\.]+", r"casos omissos", r"\bforo\b"]),
 ]
 ANEXOS_TOPIC = "Anexos e formularios"
-# Topicos citados de passagem em muitas clausulas (ex.: "...pela prestacao de contas"): so palavra-chave NAO basta
-# para 'Presente'; exige titulo de secao. Hipotese a revisar na auditoria manual.
+# Tópicos citados de passagem em muitas cláusulas (ex.: "...pela prestação de contas"): para eles,
+# palavra-chave não basta para 'Presente', é preciso um título de seção. Hipótese a revisar na auditoria.
 MENTION_PRONE = {"Acompanhamento e prestacao de contas", "Obrigacoes dos beneficiarios", "Documentacao exigida"}
 OUT_FIELDS = ["ID_edital", "ID_documento", "Topico_padronizado", "Estado", "Estado_somente_corpo", "Regiao",
               "Trecho_evidencia", "Pagina", "Secao", "Metodo_extracao", "Status_validacao", "N_titulos",
@@ -118,8 +116,8 @@ def compile_topics():
 
 
 def annex_evidence(name, th, tc, annex_lines, mention_prone):
-    """Evidencia nos anexos: titulo curto (caixa alta ou negrito) OU >= 2 linhas de conteudo.
-    Devolve dict(estado, k, metodo, n_tit, n_cont) ou None."""
+    """Evidência nos anexos: um título curto (caixa alta ou negrito) ou pelo menos 2 linhas de conteúdo.
+    Devolve dict(estado, k, metodo, n_tit, n_cont), ou None."""
     tit_idx, cont_idx = [], []
     norms = [norm(l["t"]) for l in annex_lines]
     for k, l in enumerate(annex_lines):
@@ -144,7 +142,7 @@ def annex_evidence(name, th, tc, annex_lines, mention_prone):
 
 
 def classify_doc(doc, extraction_ok, struct_rows=None):
-    """Devolve lista de dicts {topico, estado, trecho, pagina, secao, metodo, n_tit, n_cont, conf}."""
+    """Devolve uma lista de dicts {topico, estado, trecho, pagina, secao, metodo, n_tit, n_cont, conf}."""
     lines, body, toc, has_toc, (ini, fim) = structure.parse(doc)
     corpo = lines[ini:fim]
     heads = [c for c in body if c["regiao"] == "corpo" and c["tipo"] in ("secao", "subsecao") and c["idx"] >= ini]
@@ -196,7 +194,7 @@ def classify_doc(doc, extraction_ok, struct_rows=None):
         else:
             results.append(dict(topico=name, estado="Ausente", estado_corpo="Ausente", regiao="", trecho="", pagina="",
                                 secao="", metodo="sem_evidencia_nas_regras", n_tit=0, n_cont=0, conf="media"))
-        # anexos: so podem elevar o estado
+        # Os anexos só podem subir o estado
         cur = results[-1]
         ev = annex_evidence(name, th, tc, annex_lines, MENTION_PRONE)
         if ev and RANK[ev["estado"]] > RANK[cur["estado"]]:
@@ -204,7 +202,7 @@ def classify_doc(doc, extraction_ok, struct_rows=None):
             cur.update(estado=ev["estado"], regiao="anexo", trecho=l["t"][:220], pagina=l["page"], secao="",
                        metodo=ev["metodo"], n_tit=ev["n_tit"], n_cont=ev["n_cont"],
                        conf="media" if ev["estado"] == "Presente" else "baixa")
-    # 18: anexos e formularios (estrutura)
+    # Tópico 18: anexos e formulários (vem da estrutura)
     if not extraction_ok:
         results.append(dict(topico=ANEXOS_TOPIC, estado="Nao verificado", estado_corpo="Nao verificado", regiao="", trecho="", pagina="", secao="", metodo="", n_tit=0, n_cont=0, conf=""))
     elif anexos:

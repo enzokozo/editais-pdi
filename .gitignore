@@ -34,3 +34,6 @@ desktop.ini
 
 # Secrets
 .env
+
+# Saídas geradas pelo sistema
+output/

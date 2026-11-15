@@ -1,12 +1,11 @@
-#!/usr/bin/env python3
-"""Compara duas versoes do texto de um edital (ex.: original x retificada) a partir do JSON extraido.
+"""Compara duas versões do texto de um edital (ex.: original e retificada) a partir do JSON extraído.
 
-v2: compara PALAVRAS (nao linhas) depois de normalizar o texto (textnorm.py): corrige ligaduras
-mal extraidas, remove rodape do SEI e ignora onde as linhas quebram. A v1 comparava linhas
-brutas e superestimava as diferencas (ex.: similaridade 0,42 entre versoes quase iguais).
+Compara palavras, e não linhas, depois de normalizar o texto com o textnorm.py: corrige as
+ligaduras mal extraídas, tira o rodapé do SEI e ignora onde as linhas quebram. Comparar as
+linhas brutas exagerava as diferenças (similaridade de 0,42 entre versões quase iguais) (D4).
 
-Serve para (a) decidir qual PDF e a versao mais recente do texto integral e (b) ver o que uma
-retificacao realmente altera. Compara TEXTO; mudancas de layout, tabelas-imagem etc. nao aparecem.
+Serve para (a) decidir qual PDF tem a versão mais recente do texto e (b) ver o que uma
+retificação muda de fato (D3). Só compara texto: mudanças de layout ou tabelas em imagem não aparecem.
 
 Uso:
   python -m editais.compare_versions FAPEMIG-116 828 842

@@ -1,8 +1,8 @@
-"""Consolidation agent (deterministic part): consistency checks and the human review sheet.
+"""Agente de Consolidação: checagem de consistência e planilha de revisão humana.
 
-The review sheet (output/revisao_campos.xlsx, tab "Revisao") lists all 18 fields of every
-call. The reviewer marks Correto / Corrigido / Nao encontrado; the TCH metric is computed
-from it (decision D15). Rewriting the sheet never erases a decision whose value is unchanged.
+A planilha (output/revisao_campos.xlsx, aba "Revisao") lista os 18 campos de cada edital.
+Quem revisa marca Correto, Corrigido ou Nao encontrado, e a TCH sai dessa marcação (D15).
+Reescrever a planilha nunca apaga uma decisão cujo valor não mudou (D42).
 """
 import json
 import shutil
@@ -22,7 +22,7 @@ COLUMNS = ["ID_edital", "Campo", "Nome", "Status", "Valor", "Normalizado", "Evid
            "Regiao", "Metodo", "Pendencia", "Decisao", "Valor_corrigido", "Observacao"]
 REVIEWER_COLUMNS = ("Decisao", "Valor_corrigido", "Observacao")
 
-# Plausible ranges (inclusive) for normalized single values; outside them -> review.
+# Faixas plausíveis (inclusive) para os valores normalizados; fora delas, vai para revisão (D43)
 RANGES = {"P4": (1, 60), "E5": (1, 60), "L4": (0, 100)}
 
 
@@ -90,8 +90,8 @@ def _previous_rows(path: Path) -> list[dict]:
 
 
 def write_review_sheet(rows: list[dict], path: Path) -> Path | None:
-    """Write the review sheet, keeping earlier decisions and the rows of calls not in `rows`.
-    Returns the backup path, if any."""
+    """Grava a planilha de revisão, mantendo as decisões anteriores e as linhas de editais
+    que não estão em `rows`. Devolve o caminho do backup, se houver."""
     old_rows = _previous_rows(path)
     current_calls = {r["ID_edital"] for r in rows}
     kept = [r for r in old_rows if r["ID_edital"] not in current_calls]
@@ -110,7 +110,7 @@ def write_review_sheet(rows: list[dict], path: Path) -> Path | None:
         if old.get("Valor") == row["Valor"]:
             for c in REVIEWER_COLUMNS:
                 row[c] = old.get(c)
-        else:  # the system changed its answer: the old decision no longer applies
+        else:  # o sistema mudou a resposta: a decisão antiga não vale mais
             note = f"revisao anterior: {old.get('Decisao')} (valor era {old.get('Valor')!r})"
             row["Observacao"] = note
             row["Pendencia"] = "; ".join(filter(None, [row["Pendencia"], "valor mudou desde a revisao"]))

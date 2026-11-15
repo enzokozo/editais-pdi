@@ -1,7 +1,7 @@
-"""Multi-agent pipeline for capturing and screening R&D funding calls."""
+"""Sistema multiagente para captação e triagem de editais de PD&I."""
 import os
 
-# Keep everything local: turn off CrewAI's anonymous telemetry and AMP tracing
-# before any CrewAI module is imported. setdefault lets a user override them.
+# Tudo roda localmente: desliga a telemetria e o rastreamento do CrewAI antes de
+# qualquer import dele. Com setdefault, quem quiser ainda pode ligar pelo ambiente.
 os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
 os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")

@@ -1,23 +1,23 @@
-"""Step 12: compare the extractions of every mode with a gold standard.
+"""Avaliação: compara a extração de cada modo com o gabarito.
 
-Criteria (registro, pendência 4):
-- typed single values (dates, money, months, days, percent): equality of the normalized value;
-  P2 compares the date only (the hour is reported, not scored);
-- single-valued text: containment either way after normalization; otherwise `verificar`
-  (human judgment, see --judgments);
-- lists: an item matches by normalized equality (dates) or containment (text); all gold items
-  and no extra item = correto, some = parcial, none = errado;
-- `nao_informado` errors and invented values are counted apart; `conflito` in the gold
-  observation accepts any of the annotated values.
+Como cada campo é comparado:
+  - valores com tipo (datas, dinheiro, meses, dias, percentual): igualdade do valor normalizado;
+    no P2 só a data conta (a hora aparece no detalhe, mas não pontua);
+  - texto de valor único: um contido no outro, depois de normalizar; se não der para decidir,
+    vira `verificar` e vai para julgamento manual (ver --judgments);
+  - listas: cada item casa por igualdade (datas) ou por um conter o outro (texto). Todos os itens
+    do gabarito e nenhum a mais = correto; só alguns = parcial; nenhum = errado;
+  - `conflito` na observação do gabarito aceita qualquer um dos valores anotados.
 
-Categories per field: correto, parcial, errado (extraido, wrong value), inventado (extraido
-where the gold says nao_informado), falso_nao_informado, nao_informado_correto, incerto, falha,
-verificar, ausente (no extraction file). Silent errors = errado + inventado.
+Categorias de cada campo: correto, parcial, errado (extraido com valor errado), inventado
+(extraido onde o gabarito diz nao_informado), falso_nao_informado, nao_informado_correto,
+incerto, falha, verificar e ausente (sem arquivo de extração).
+Erros silenciosos = errado + inventado: o sistema afirma algo errado sem avisar.
 
-Usage:
+Uso:
   python -m editais.evaluation gold/gabarito_teste_v0.tsv
   python -m editais.evaluation gold/gabarito_teste_v0.tsv --modes rules hybrid agent_hybrid
-  python -m editais.evaluation gold/gabarito_teste_v0.tsv --judgments output/eval/julgamentos.csv
+  python -m editais.evaluation gold/gabarito_teste_v0.tsv --judgments gold/julgamentos_teste_v0.csv
 """
 import argparse
 import csv
@@ -30,54 +30,17 @@ from datetime import datetime
 from pathlib import Path
 
 from editais.config import OUTPUT_DIR
+from editais.gold import read_gold, split
 from editais.schema import FIELDS
 
 MODES = ("rules", "llm", "hybrid", "agent", "agent_hybrid")
 CATEGORIES = ("correto", "parcial", "errado", "inventado", "falso_nao_informado", "nao_informado_correto",
               "incerto", "falha", "verificar", "ausente")
 TYPED = {"date", "datetime", "months", "days", "money", "percent_or_money"}
-GOLD_SEP = "|"
-SYSTEM_NORM_SEP = ";"
-
-ALIASES = {
-    "edital": ["id_edital", "edital_id", "edital"],
-    "field": ["campo", "field_id", "campo_id", "id_campo"],
-    "status": ["status"],
-    "value": ["value", "valor", "valor_literal"],
-    "normalized": ["normalized", "valor_normalizado", "normalizado"],
-    "obs": ["observacao", "observação", "obs", "observacoes"],
-}
-BY_NAME = {spec.name: fid for fid, spec in FIELDS.items()}
+SYSTEM_NORM_SEP = ";"   # o sistema junta listas normalizadas com "; "
 
 
-# ---------- reading
-
-def map_columns(header: list[str]) -> dict[str, str]:
-    lower = {h.strip().lower(): h for h in header}
-    return {role: lower[n] for role, names in ALIASES.items() for n in names[::-1] if n in lower}
-
-
-def split(cell, sep: str) -> list[str]:
-    return [p.strip() for p in str(cell or "").split(sep) if p.strip()]
-
-
-def read_gold(path: Path) -> dict[tuple[str, str], dict]:
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        cols = map_columns(reader.fieldnames or [])
-        gold = {}
-        for row in reader:
-            g = lambda role: (row.get(cols.get(role, ""), "") or "").strip()  # noqa: E731
-            field = g("field")
-            fid = field.upper() if field.upper() in FIELDS else BY_NAME.get(field)
-            if fid is None:
-                continue
-            gold[(g("edital"), fid)] = {
-                "status": g("status").lower(), "values": split(g("value"), GOLD_SEP),
-                "normalized": split(g("normalized"), GOLD_SEP), "obs": g("obs"),
-            }
-    return gold
-
+# ---------- leitura
 
 def read_extraction(mode: str, edital: str, root: Path = OUTPUT_DIR) -> dict[str, dict] | None:
     path = root / "extractions" / mode / f"{edital}.json"
@@ -95,11 +58,11 @@ def read_judgments(path: Path | None) -> dict[tuple[str, str, str], str]:
                 for r in csv.DictReader(f) if (r.get("julgamento") or "").strip()}
 
 
-# ---------- comparison
+# ---------- comparação
 
 def norm_text(s: str) -> str:
     s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
-    s = re.sub(r"^\s*([a-z]|\d+(\.\d+)*)[\)\.\-]\s+", "", s)     # leading 'a)', '3.1.', '2-'
+    s = re.sub(r"^\s*([a-z]|\d+(\.\d+)*)[\)\.\-]\s+", "", s)     # tira 'a)', '3.1.', '2-' do começo
     return re.sub(r"[^a-z0-9%]+", " ", s).strip()
 
 
@@ -135,7 +98,7 @@ def item_match(kind: str, gold: str, system: str) -> bool:
 
 
 def judge(fid: str, g: dict, rec: dict | None) -> str:
-    """Category of one field for one mode."""
+    """Categoria de um campo em um modo."""
     if rec is None:
         return "ausente"
     status = rec.get("status")
@@ -197,10 +160,10 @@ def evaluate(gold: dict, modes, root: Path = OUTPUT_DIR, judgments: dict | None 
     return rows
 
 
-# ---------- run logs (TSE, latency)
+# ---------- registros de execução (TSE e latência)
 
 def run_stats(modes, editais, root: Path = OUTPUT_DIR) -> dict[str, dict]:
-    """Latest run of each (mode, call) among output/runs/run_*.csv."""
+    """A execução mais recente de cada (modo, edital) entre os output/runs/run_*.csv."""
     latest: dict[tuple[str, str], dict] = {}
     for path in sorted((root / "runs").glob("run_*.csv")):
         with open(path, newline="", encoding="utf-8-sig") as f:
