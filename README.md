@@ -9,7 +9,7 @@ Trabalho de Conclusão de Curso em Engenharia de Computação na UNIFEI. A FAPEM
 1. **Coleta**: lê a lista de chamadas pela API do portal e baixa os PDFs.
 2. **Texto**: extrai o texto de cada PDF e corrige os problemas comuns (ligaduras, rodapés do SEI).
 3. **Extração**: um CrewAI Flow passa cada edital por três agentes:
-   - **Varredura**: encontra o documento principal do edital;
+   - **Varredura**: carrega o documento principal do edital, escolhido antes no `documentos_principais.csv`;
    - **Extração**: tenta primeiro por regras; o que elas não acham vai para um LLM local (Qwen3.5 2B no Ollama), que só recebe os trechos relevantes;
    - **Consolidação**: confere a consistência dos valores e monta a planilha de revisão humana.
 4. **Avaliação**: compara o resultado de cada modo com um gabarito anotado à mão.
@@ -43,7 +43,8 @@ python -m editais.fapemig_collector
 python -m editais.downloader --ids FAPEMIG-193,FAPEMIG-195
 python -m editais.extractor --ids FAPEMIG-193,FAPEMIG-195
 
-# 2. Escolher o documento principal de cada edital (à mão) em documentos_principais.csv
+# 2. Escolher o documento principal de cada edital em documentos_principais.csv (à mão, com a ajuda
+#    do compare_versions quando há retificações; o hash do download mostra os arquivos repetidos)
 
 # 3. Extrair os campos
 python -m editais.pipeline FAPEMIG-193 FAPEMIG-195 --model hf.co/unsloth/Qwen3.5-2B-GGUF:Q4_K_M
@@ -61,7 +62,28 @@ O pipeline tem três modos, que servem para comparar o papel de cada parte:
 | `rules` | só regras |
 | `llm` | LLM nos 18 campos, com a mesma busca de trechos |
 
+Outros dois modos, `agent` e `agent_hybrid`, vêm do repositório da condição agêntica (ver abaixo) e gravam as saídas no mesmo formato e na mesma pasta.
+
 As saídas ficam em `output/`: um JSON por edital em `output/extractions/<modo>/`, a planilha de revisão em `output/revisao_campos.xlsx` e o registro de cada execução em `output/runs/`.
+
+### Modelo maior (análise de sensibilidade)
+
+O mesmo pipeline roda com um modelo remoto pelo OpenRouter. Basta passar o nome com o prefixo `openrouter/` e definir a chave no ambiente:
+
+```powershell
+$env:OPENROUTER_API_KEY = "<sua chave>"
+python -m editais.pipeline FAPEMIG-193 FAPEMIG-194 FAPEMIG-195 --mode llm --model openrouter/openai/gpt-4o-mini
+```
+
+O pipeline grava sempre em `output/extractions/<modo>/`, então essa execução sobrescreve a do modelo local. Na análise do TCC, as pastas foram renomeadas à mão para `llm_gpt4omini` e `hybrid_gpt4omini` depois de cada execução, e avaliadas com `--modes llm_gpt4omini hybrid_gpt4omini`. A latência que o `evaluation` mostra para esses modos não vale: ele procura as execuções pelo nome do modo e não separa o modelo.
+
+### Diagnóstico da busca de trechos
+
+```powershell
+python scripts/retrieval_recall.py gold/gabarito_teste_v0.tsv --detail output/eval/detalhe_<data>.csv
+```
+
+Refaz só a busca por palavras-chave, sem chamar o LLM, e confere se o trecho do gabarito chegou ao modelo. Separa os erros que vêm da busca dos que vêm do modelo.
 
 ### Avaliação complementar com o DeepEval (opcional)
 
@@ -99,7 +121,7 @@ src/editais/
   schema.py              os 18 campos e o formato de cada registro
   evidence.py            checagem literal das citações
   rules.py               extração por regras
-  llm.py                 chamada estruturada ao Ollama
+  llm.py                 chamada estruturada ao LLM (Ollama local ou OpenRouter)
   llm_extraction.py      busca de trechos e extração com o LLM
   consolidation.py       consistência e planilha de revisão
   pipeline.py            o CrewAI Flow com os três agentes
@@ -112,11 +134,14 @@ evals/
 scripts/
   check_env.py           registra versões e hardware
   bench_ollama.py        mede velocidade e repetibilidade do modelo
+  retrieval_recall.py    confere se a busca de trechos entrega a evidência do gabarito
+  merge_judgments.py     junta ao CSV os julgamentos feitos numa planilha (usado uma vez, na etapa 13)
 tests/
 docs/
   decisoes.md            decisões de projeto (D1, D2...) citadas nos comentários
   guia_anotacao.md       regras para anotar os gabaritos
 gold/                    gabaritos e julgamentos manuais
+results/                 tabelas usadas no TCC (cópia das saídas de output/eval)
 data/                    PDFs e textos baixados (fora do Git)
 output/                  resultados (fora do Git)
 ```
@@ -127,13 +152,26 @@ output/                  resultados (fora do Git)
 - `revisao_escopo.csv`: editais que ficaram fora do escopo na triagem do TCC1 (sem anexos ou só com resultados).
 - `gold/`: os gabaritos de desenvolvimento e de teste, e os julgamentos dos campos de texto.
 
+## Resultados do TCC
+
+Os números do trabalho estão em `results/`, para poderem ser conferidos sem rodar os modelos:
+
+| Arquivo | De onde vem |
+|---|---|
+| `avaliacao_resumo.csv`, `avaliacao_detalhe.csv` | `python -m editais.evaluation gold/gabarito_teste_v0.tsv --judgments gold/julgamentos_teste_v0.csv --modes rules llm hybrid agent agent_hybrid llm_gpt4omini hybrid_gpt4omini` |
+| `busca_trechos.csv` | `scripts/retrieval_recall.py` |
+| `deepeval_juiz.csv` | `python -m editais.deepeval_eval juiz ...` com o Qwen3.5 2B Q4 como juiz |
+
+Todos usam o gabarito de teste (FAPEMIG-193, 194 e 195), anotado e verificado antes da primeira execução dos modos nesses editais.
+
 ## Condição agêntica
 
-Para comparar o workflow com um agente que decide sozinho o que buscar no edital, existe um repositório separado, `editais-pdi-agents`. Ele usa este pacote (mesmos campos, mesma checagem literal e mesma avaliação) e acrescenta os modos `agent` e `agent_hybrid`.
+Para comparar o workflow com um agente que decide sozinho o que buscar no edital, existe um repositório separado, [editais-pdi-agents](https://github.com/enzokozo/editais-pdi-agents). Ele usa este pacote (mesmos campos, mesma checagem literal e mesma avaliação) e acrescenta os modos `agent` e `agent_hybrid`.
 
 ## Limitações conhecidas
 
 - Só a FAPEMIG foi testada; a limpeza do texto foi calibrada nos documentos do SEI de Minas Gerais.
+- O documento principal de cada edital é escolhido à mão; a Varredura só carrega o que está no `documentos_principais.csv`.
 - A busca de trechos usa palavras-chave, sem embeddings, e foi o principal ponto fraco nos editais de teste.
 - Cronogramas em tabela não são reconstruídos.
 - PDFs digitalizados (sem texto) não são lidos, porque não há OCR.

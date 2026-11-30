@@ -126,7 +126,7 @@ def retrieve(doc: LocatedText, field_ids: list[str], budget: int = PASSAGE_CHARS
         if score:
             windows.append((score, first, last))
     chosen, used = [], 0
-    for score, first, last in sorted(windows, key=lambda w: (-w[0], w[1])):
+    for _score, first, last in sorted(windows, key=lambda w: (-w[0], w[1])):
         size = len(_chunk_text(doc, first, last))
         if used + size > budget:
             continue

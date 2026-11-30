@@ -1,6 +1,6 @@
 """Pipeline completo: uma execução do CrewAI Flow por edital (D13, D24).
 
-    Agente de Varredura      -> documento principal do edital e o seu texto
+    Agente de Varredura      -> carrega o documento principal indicado no documentos_principais.csv
     Agente de Extração       -> os 18 campos, pela cascata de regras e LLM
     Agente de Consolidação   -> consistência, JSON e linhas da planilha de revisão
 
@@ -39,7 +39,7 @@ MODES = ("hybrid", "rules", "llm")
 
 # ----------------------------------------------------------------------------- etapas (funções simples)
 def scan_step(edital_id: str) -> tuple[dict, dict]:
-    """Varredura: acha o documento principal do edital e carrega o texto dele."""
+    """Varredura: carrega o documento principal do edital (escolhido no documentos_principais.csv)."""
     return load_call(edital_id)
 
 

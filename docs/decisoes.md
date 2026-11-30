@@ -8,7 +8,7 @@ Cada decisão tem um número (D1, D2...) para poder ser citada nos comentários 
 |---|---|---|
 | D1 | Coletar pela API interna do portal, e não raspando o HTML | A API devolve dados estruturados, é mais estável que o HTML e o robots.txt permite o acesso |
 | D2 | Respeitar o robots.txt, usar User-Agent identificado e pausa de 1,5 s entre pedidos | Boa prática de acesso a dados públicos, sem sobrecarregar o portal |
-| D3 | Tratar cada edital como uma família de PDFs e escolher o documento principal mais recente | Retificações mudam prazos e regras; ler a versão errada dá dado errado |
+| D3 | Tratar cada edital como uma família de PDFs e escolher o documento principal mais recente; a escolha é feita à mão e registrada no `documentos_principais.csv`, com o motivo | Retificações mudam prazos e regras; ler a versão errada dá dado errado |
 | D4 | Normalizar o texto (ligaduras, rodapés do SEI) antes de qualquer busca | Sem isso, duas versões quase iguais do mesmo edital pareciam 42% parecidas; com a limpeza, 99,5% |
 | D5 | Detectar a estrutura do documento por regras, sem LLM | É auditável, rápido e não gasta a memória da GPU |
 | D7 | Anexos contam como parte do edital | O próprio edital declara isso (ex.: FAPEMIG-116, item 16.21) |

@@ -33,7 +33,6 @@ import argparse
 import csv
 import json
 import re
-import sys
 import unicodedata
 from datetime import datetime
 from pathlib import Path

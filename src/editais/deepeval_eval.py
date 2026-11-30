@@ -1,27 +1,19 @@
-"""Avaliação com o DeepEval, como camada complementar à avaliação principal (D50, D56).
+"""Avaliação complementar com o DeepEval (D50, D56). A avaliação principal continua sendo a do evaluation.py.
 
-Dois usos, com propósitos diferentes:
+Dois comandos:
 
-1. `gabarito` (determinístico, sem juiz): cada campo de cada modo vira um LLMTestCase do DeepEval
-   (actual_output = valor extraído, expected_output = valor do gabarito) e é medido por duas
-   métricas próprias que reaproveitam o comparador de evaluation.py:
-     - CorrecaoGabarito: 1 (correto ou "não informado" correto), 0,5 (parcial), 0 (resto);
-     - SemErroSilencioso: 0 se o sistema afirmou um valor errado sem aviso (errado, inventado), 1 se não.
-   Os números têm de bater com os de `python -m editais.evaluation`: é a mesma régua, no formato
-   do DeepEval, para rodar como teste (`deepeval test run evals/test_deepeval.py`).
+  gabarito  cada campo de cada modo vira um caso de teste do DeepEval (valor extraído x valor do
+            gabarito). As notas vêm das mesmas categorias do evaluation.py, então os números têm
+            que bater com os dele. Serve para rodar os testes de evals/ com `deepeval test run`.
 
-2. `juiz` (LLM como juiz): roda a métrica G-Eval nos campos de texto e lista que o autor julgou à
-   mão (gold/julgamentos_teste_v0.csv) e mede a concordância do juiz com o julgamento humano.
-   Responde "um juiz automático poderia substituir esse julgamento manual?". Não substitui os
-   resultados principais: o julgamento humano é a referência.
+  juiz      roda o G-Eval (um LLM dá a nota) nos campos que foram julgados à mão e compara a nota
+            do juiz com o julgamento do autor. O juiz não avalia o sistema; é ele que está sendo avaliado.
 
 Uso:
   python -m editais.deepeval_eval gabarito gold/gabarito_teste_v0.tsv --judgments gold/julgamentos_teste_v0.csv
   python -m editais.deepeval_eval juiz gold/julgamentos_teste_v0.csv --judge ollama:qwen3.5:2b
-  python -m editais.deepeval_eval juiz gold/julgamentos_teste_v0.csv --judge openrouter:<modelo>
 
-O DeepEval é importado só dentro das funções que precisam dele: o resto do pacote (e os testes
-unitários das funções puras) funciona sem ele instalado.
+O DeepEval só é importado dentro das funções que usam ele, para o resto do pacote não depender dele.
 """
 import argparse
 import csv
@@ -155,8 +147,7 @@ def _base_metric():
 
 
 def make_metrics(threshold: float = 1.0) -> list:
-    """As duas métricas determinísticas. A categoria vem pronta do comparador de evaluation.py,
-    nos metadados do caso de teste; aqui ela só vira nota no formato do DeepEval."""
+    """Métricas sem LLM. A categoria já vem do evaluation.py nos metadados do caso; aqui ela só vira nota."""
     BaseMetric = _base_metric()
 
     class _CategoryMetric(BaseMetric):
@@ -201,10 +192,7 @@ def make_metrics(threshold: float = 1.0) -> list:
 
 
 def make_judge(spec: str):
-    """Juiz para o G-Eval. spec = 'ollama:<modelo>' ou 'openrouter:<modelo>'.
-
-    Implementado com requests (já é dependência do projeto), sem LiteLLM: as chamadas seguem os
-    parâmetros fixos do sistema (temperatura 0, seed 42, think desligado no Ollama)."""
+    """Juiz do G-Eval: 'ollama:<modelo>' ou 'openrouter:<modelo>'. Usa os mesmos parâmetros do sistema (D22)."""
     import requests
     from deepeval.models import DeepEvalBaseLLM
 
