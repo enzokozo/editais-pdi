@@ -51,6 +51,7 @@ Cada decisão tem um número (D1, D2...) para poder ser citada nos comentários 
 | D42 | Revisão em `output/revisao_campos.xlsx`, sem apagar decisões já tomadas | Proteger o trabalho de quem revisa |
 | D43 | Consistência entre campos (mínimo ≤ máximo ≤ global) e faixas plausíveis viram pendência | Pega erros que a checagem literal não pega |
 | D50 | Avaliação por script próprio contra o gabarito; `crewai test` não usado | O `crewai test` dá nota de 1 a 10 sem gabarito, só com juiz da OpenAI, e avalia uma `Crew`, não um Flow |
+| D56 | DeepEval como camada complementar: métricas determinísticas sobre as categorias do `evaluation.py` (testes de regressão) e G-Eval nos campos julgados à mão, medido pela concordância com o autor | Usar a ferramenta sem trocar a régua verificada por notas de um juiz; o juiz só é avaliado, não avalia o sistema |
 | D51-D55 | Condição agêntica num repositório separado, `editais-pdi-agents` | Compara o workflow com um agente que escolhe as próprias buscas; detalhes no README daquele repositório |
 
 ## Ambiente
