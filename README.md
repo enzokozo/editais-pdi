@@ -63,6 +63,26 @@ O pipeline tem três modos, que servem para comparar o papel de cada parte:
 
 As saídas ficam em `output/`: um JSON por edital em `output/extractions/<modo>/`, a planilha de revisão em `output/revisao_campos.xlsx` e o registro de cada execução em `output/runs/`.
 
+### Avaliação complementar com o DeepEval (opcional)
+
+A avaliação principal é a do `editais.evaluation`. O DeepEval entra como camada complementar, com dependência separada:
+
+```powershell
+pip install -r requirements-eval.txt
+
+# 1. Mesma régua do gabarito no formato do DeepEval (sem LLM juiz); os números batem com o evaluation
+python -m editais.deepeval_eval gabarito gold/gabarito_teste_v0.tsv --judgments gold/julgamentos_teste_v0.csv
+
+# 2. Testes de regressão: regras nunca erram em silêncio; nenhum modo piora em relação a evals/baseline.json
+deepeval test run evals/test_deepeval.py
+
+# 3. G-Eval (LLM como juiz) nos campos julgados à mão, e concordância do juiz com o humano
+python -m editais.deepeval_eval juiz gold/julgamentos_teste_v0.csv --judge ollama:hf.co/unsloth/Qwen3.5-2B-GGUF:Q4_K_M --limit 3
+python -m editais.deepeval_eval juiz gold/julgamentos_teste_v0.csv --judge openrouter:<modelo>   # precisa de OPENROUTER_API_KEY
+```
+
+O juiz recebe o valor extraído e o valor do gabarito, dá uma nota de 0 a 1, e a nota vira categoria por faixas fixas (abaixo de 0,25 errado, de 0,25 a 0,75 parcial, a partir de 0,75 correto). O resultado é a concordância com o julgamento do autor (exata, binária correto/não correto e kappa de Cohen). Use `--exclude-modes` para tirar os modos gerados pela mesma família de modelo do juiz. A telemetria do DeepEval fica desligada.
+
 ## Estrutura
 
 ```
@@ -85,6 +105,10 @@ src/editais/
   pipeline.py            o CrewAI Flow com os três agentes
   gold.py                leitura e conferência dos gabaritos
   evaluation.py          comparação com o gabarito
+  deepeval_eval.py       camada complementar com o DeepEval (gabarito e juiz)
+evals/
+  test_deepeval.py       testes de regressão para `deepeval test run`
+  baseline.json          linha de base dos testes (avaliação de 15/11)
 scripts/
   check_env.py           registra versões e hardware
   bench_ollama.py        mede velocidade e repetibilidade do modelo

@@ -37,3 +37,6 @@ desktop.ini
 
 # Saídas geradas pelo sistema
 output/
+
+# DeepEval (cache e resultados locais do deepeval test run)
+.deepeval/

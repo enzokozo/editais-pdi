@@ -13,3 +13,5 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# o pytest-asyncio vem com o DeepEval; fixa o escopo para calar o aviso de depreciação
+asyncio_default_fixture_loop_scope = "function"

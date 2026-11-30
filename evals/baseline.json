@@ -1,0 +1,7 @@
+{
+  "rules": {"min_corretos": 6, "max_erros_silenciosos": 0},
+  "llm": {"min_corretos": 4, "max_erros_silenciosos": 12},
+  "hybrid": {"min_corretos": 9, "max_erros_silenciosos": 7},
+  "agent": {"min_corretos": 0, "max_erros_silenciosos": 7},
+  "agent_hybrid": {"min_corretos": 6, "max_erros_silenciosos": 6}
+}
