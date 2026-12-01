@@ -75,7 +75,7 @@ $env:OPENROUTER_API_KEY = "<sua chave>"
 python -m editais.pipeline FAPEMIG-193 FAPEMIG-194 FAPEMIG-195 --mode llm --model openrouter/openai/gpt-4o-mini
 ```
 
-O pipeline grava sempre em `output/extractions/<modo>/`, então essa execução sobrescreve a do modelo local. Na análise do TCC, as pastas foram renomeadas à mão para `llm_gpt4omini` e `hybrid_gpt4omini` depois de cada execução, e avaliadas com `--modes llm_gpt4omini hybrid_gpt4omini`. A latência que o `evaluation` mostra para esses modos não vale: ele procura as execuções pelo nome do modo e não separa o modelo.
+O pipeline grava sempre em `output/extractions/<modo>/`, então essa execução sobrescreve a do modelo local. Na análise do TCC, as pastas foram renomeadas à mão para `llm_gpt4omini` e `hybrid_gpt4omini` depois de cada execução, e avaliadas com `--modes llm_gpt4omini hybrid_gpt4omini`. O `evaluation` não mostra latência para esses modos, e ignora as execuções pelo OpenRouter ao calcular a latência de `llm` e `hybrid`, que fica sendo a do modelo local.
 
 ### Diagnóstico da busca de trechos
 

@@ -169,7 +169,10 @@ def run_stats(modes, editais, root: Path = OUTPUT_DIR) -> dict[str, dict]:
     for path in sorted((root / "runs").glob("run_*.csv")):
         with open(path, newline="", encoding="utf-8-sig") as f:
             for r in csv.DictReader(f):
-                if r.get("mode") in modes and r.get("edital_id") in editais:
+                if (r.get("mode") in modes and r.get("edital_id") in editais
+                        and not (r.get("model") or "").startswith("openrouter/")):
+                    # execuções pelo OpenRouter (análise de sensibilidade) gravam o mesmo nome de
+                    # modo; sem este filtro, a latência de llm/hybrid seria a do modelo remoto
                     latest[(r["mode"], r["edital_id"])] = r
     stats = {}
     for mode in modes:
