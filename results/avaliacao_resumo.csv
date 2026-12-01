@@ -1,0 +1,8 @@
+﻿mode,campos,correto,parcial,errado,inventado,falso_nao_informado,nao_informado_correto,incerto,falha,verificar,ausente,acerto_total,erros_silenciosos,precisao_extraidos,tse,latencia_mediana_s,grupos_com_falha
+rules,54,6,0,0,0,0,0,48,0,0,0,11%,0,100%,3/3,0.1,
+llm,54,4,4,10,2,13,5,16,0,0,0,17%,25,20%,3/3,18.3,
+hybrid,54,9,4,5,2,4,5,15,10,0,0,26%,11,45%,3/3,19.6,
+agent,54,0,5,6,1,8,4,11,19,0,0,7%,15,0%,3/3,356.2,4/15
+agent_hybrid,54,6,5,6,0,9,4,10,14,0,0,19%,15,35%,3/3,303.4,4/15
+llm_gpt4omini,54,9,5,11,7,6,2,14,0,0,0,20%,24,28%,,,
+hybrid_gpt4omini,54,13,3,14,8,0,0,16,0,0,0,24%,22,34%,,,

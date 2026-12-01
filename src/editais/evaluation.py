@@ -12,7 +12,8 @@ Como cada campo é comparado:
 Categorias de cada campo: correto, parcial, errado (extraido com valor errado), inventado
 (extraido onde o gabarito diz nao_informado), falso_nao_informado, nao_informado_correto,
 incerto, falha, verificar e ausente (sem arquivo de extração).
-Erros silenciosos = errado + inventado: o sistema afirma algo errado sem avisar.
+Erros silenciosos = errado + inventado + falso_nao_informado: o sistema afirma um valor, ou que o
+edital não fala do assunto, e erra sem avisar (D57).
 
 Uso:
   python -m editais.evaluation gold/gabarito_teste_v0.tsv
@@ -196,7 +197,7 @@ def summarize(rows: list[dict], stats: dict) -> list[dict]:
         out.append({
             "mode": mode, "campos": total, **{k: c[k] for k in CATEGORIES},
             "acerto_total": f"{(c['correto'] + c['nao_informado_correto']) / total:.0%}" if total else "",
-            "erros_silenciosos": c["errado"] + c["inventado"],
+            "erros_silenciosos": c["errado"] + c["inventado"] + c["falso_nao_informado"],
             "precisao_extraidos": f"{c['correto'] / extracted:.0%}" if extracted else "",
             "tse": f"{s.get('tse', '')}/{s.get('runs', '')}" if s.get("runs") else "",
             "latencia_mediana_s": s.get("latency_median_s") or "",

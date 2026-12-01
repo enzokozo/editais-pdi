@@ -97,6 +97,7 @@ python -m editais.deepeval_eval gabarito gold/gabarito_teste_v0.tsv --judgments 
 
 # 2. Testes de regressão: regras nunca erram em silêncio; nenhum modo piora em relação a evals/baseline.json
 deepeval test run evals/test_deepeval.py
+#    (para gerar a linha de base de novo, acrescente --baseline evals/baseline.json ao comando 1)
 
 # 3. G-Eval (LLM como juiz) nos campos julgados à mão, e concordância do juiz com o humano
 python -m editais.deepeval_eval juiz gold/julgamentos_teste_v0.csv --judge ollama:hf.co/unsloth/Qwen3.5-2B-GGUF:Q4_K_M --limit 3

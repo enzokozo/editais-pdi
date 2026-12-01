@@ -12,9 +12,9 @@ def test_scores_follow_the_categories_of_the_comparator():
     assert de.correctness_score("parcial") == 0.5
     for cat in ("errado", "inventado", "falso_nao_informado", "incerto", "falha"):
         assert de.correctness_score(cat) == 0.0
-    assert de.silent_error_score("errado") == 0.0
-    assert de.silent_error_score("inventado") == 0.0
-    for cat in ("correto", "incerto", "falha", "falso_nao_informado"):   # visíveis ou certos
+    for cat in ("errado", "inventado", "falso_nao_informado"):
+        assert de.silent_error_score(cat) == 0.0
+    for cat in ("correto", "nao_informado_correto", "incerto", "falha"):   # certos ou visíveis
         assert de.silent_error_score(cat) == 1.0
 
 

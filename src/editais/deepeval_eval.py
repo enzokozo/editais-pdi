@@ -33,7 +33,7 @@ from editais.schema import FIELDS  # noqa: E402
 
 LABELS = ("correto", "parcial", "errado")
 CORRECTNESS_SCORE = {"correto": 1.0, "nao_informado_correto": 1.0, "parcial": 0.5}
-SILENT_ERRORS = {"errado", "inventado"}
+SILENT_ERRORS = {"errado", "inventado", "falso_nao_informado"}   # mesma definição do evaluation.py (D57)
 
 # Faixas fixadas antes de rodar o juiz (D56): nota do G-Eval (0 a 1) -> categoria humana
 JUDGE_CUTS = (0.25, 0.75)     # < 0,25 errado; 0,25 a 0,75 parcial; >= 0,75 correto
@@ -297,6 +297,14 @@ def summarize_gold(rows: list[dict]) -> list[dict]:
     return out
 
 
+def write_baseline(path: Path, summary: list[dict]):
+    """Grava a linha de base dos testes de regressão a partir do resumo do comando `gabarito`."""
+    base = {s["mode"]: {"min_corretos": s["corretos"], "max_erros_silenciosos": s["erros_silenciosos"]}
+            for s in summary}
+    lines = [f'  "{m}": {json.dumps(v)}' for m, v in base.items()]
+    path.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
+
+
 def run_judge(judged_path: Path, judge_spec: str, exclude_modes=(), limit: int | None = None):
     """G-Eval em cada campo julgado à mão (modo `juiz`)."""
     rows = read_judged_rows(judged_path, exclude_modes)[:limit]
@@ -332,6 +340,7 @@ def main():
     g.add_argument("gold")
     g.add_argument("--modes", nargs="+", default=list(MODES))
     g.add_argument("--judgments", type=Path)
+    g.add_argument("--baseline", type=Path, help="write the summary as the regression baseline (evals/baseline.json)")
     j = sub.add_parser("juiz", help="G-Eval nos campos julgados a mao e concordancia com o humano")
     j.add_argument("judged", type=Path)
     j.add_argument("--judge", required=True, help="ollama:<model> or openrouter:<model>")
@@ -352,6 +361,9 @@ def main():
         for s in summary:
             print("\t".join(str(v) for v in s.values()))
         print(f"\ndetail: {out_dir / f'deepeval_gabarito_{stamp}.csv'}")
+        if args.baseline:
+            write_baseline(args.baseline, summary)
+            print(f"baseline: {args.baseline}")
         print("check: corretos, nao_informado_correto and erros_silenciosos must match `python -m editais.evaluation`.")
         return
 

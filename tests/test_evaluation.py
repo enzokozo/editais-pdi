@@ -73,13 +73,14 @@ def test_conflict_accepts_any_annotated_value():
 
 def test_evaluate_and_summary_end_to_end(tmp_path):
     gold = {("X-1", "L1"): g(normalized=["2000000.00"]), ("X-1", "T2"): g("nao_informado"),
-            ("X-1", "E2"): g(values=["Agronegócio", "Biotecnologia"])}
+            ("X-1", "E2"): g(values=["Agronegócio", "Biotecnologia"]), ("X-1", "L2"): g(normalized=["100000.00"])}
     out = tmp_path / "extractions" / "hybrid"
     out.mkdir(parents=True)
     (out / "X-1.json").write_text(json.dumps({"fields": [
         {"field_id": "L1", "status": "extraido", "value": "R$ 2.000.000,00", "normalized": "2000000.00"},
         {"field_id": "T2", "status": "extraido", "value": "mestre", "normalized": None},
         {"field_id": "E2", "status": "extraido", "value": ["Agronegócio"], "normalized": None},
+        {"field_id": "L2", "status": "nao_informado", "value": None, "normalized": None},
     ]}), encoding="utf-8")
     runs = tmp_path / "runs"
     runs.mkdir()
@@ -91,8 +92,9 @@ def test_evaluate_and_summary_end_to_end(tmp_path):
     assert cats[("hybrid", "L1")] == "correto"
     assert cats[("hybrid", "T2")] == "inventado"
     assert cats[("hybrid", "E2")] == "correto"          # human judgment overrides 'parcial'
+    assert cats[("hybrid", "L2")] == "falso_nao_informado"
     assert cats[("agent", "L1")] == "ausente"
 
     summary = {s["mode"]: s for s in ev.summarize(rows, ev.run_stats(["hybrid", "agent"], {"X-1"}, tmp_path))}
-    assert summary["hybrid"]["erros_silenciosos"] == 1
+    assert summary["hybrid"]["erros_silenciosos"] == 2       # inventado + falso "não informado"
     assert summary["hybrid"]["tse"] == "1/1" and summary["hybrid"]["latencia_mediana_s"] == 70.5

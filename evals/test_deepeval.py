@@ -5,9 +5,11 @@ Rodar com:  deepeval test run evals/test_deepeval.py
 sem elas, os testes são pulados.
 
 O que é testado, sem LLM juiz:
-  1. invariante das regras: o modo `rules` nunca produz erro silencioso (errado ou inventado);
+  1. invariante das regras: o modo `rules` nunca produz erro silencioso (errado, inventado ou
+     falso "não informado");
   2. regressão: nenhum modo pode piorar em relação à linha de base registrada em baseline.json
-     (os números da avaliação de 15/11 em claude/resultados_teste_v0.md).
+     (os números da avaliação de 15/11). Para gerar o arquivo de novo:
+     python -m editais.deepeval_eval gabarito gold/gabarito_teste_v0.tsv --judgments gold/julgamentos_teste_v0.csv --baseline evals/baseline.json
 """
 import json
 from pathlib import Path
